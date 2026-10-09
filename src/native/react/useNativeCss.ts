@@ -381,7 +381,7 @@ export function useNativeCss(
         inheritedContainers,
         inheritedVariables,
         animated: false,
-        pressable: false,
+        pressable: type === View ? false : undefined,
       },
       originalProps,
       inheritedVariables,

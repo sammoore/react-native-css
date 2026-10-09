@@ -63,6 +63,7 @@ export function inlineDirection(value: unknown): string | undefined {
 export type RenderGuard =
   | ["a", string, any]
   | ["s", string, any]
+  | ["p", string, boolean]
   | ["d", string, any]
   | ["v", string, StyleDescriptor]
   | ["n", string, StyleDescriptor]
@@ -109,6 +110,10 @@ function testGuardList(
         if (specialStyleKey(currentProps?.[guard[1]]) !== guard[2]) return true;
         break;
       }
+      case "p":
+        // Attribute presence
+        if (Boolean(currentProps?.[guard[1]]) !== guard[2]) return true;
+        break;
       case "d":
         // DataSet
         if (currentProps?.dataSet?.[guard[1]] !== guard[2]) return true;

@@ -21,9 +21,9 @@ import {
   INLINE_RULE_SYMBOL,
   inlineDirection,
   NO_SPECIAL_STYLE,
-  type RenderGuard,
   sameGuards,
   specialStyleKey,
+  type RenderGuard,
 } from "../conditions/guards";
 import { getDeepPath } from "../objects";
 import {
@@ -36,6 +36,7 @@ import {
   recordRead,
   VAR_SYMBOL,
   weakFamily,
+  type ContainerContextValue,
   type Getter,
   type RenderReads,
   type VariableContextValue,
@@ -67,28 +68,20 @@ export { generateHash, INLINE_RULE_SYMBOL, MAX_PLAN_CACHE };
 // Read for every rule, and an import is slower to read
 const EdgeWrites = Specificity.EdgeWrites;
 
-function warnVariableChange(source: unknown) {
-  console.log(
-    `ReactNativeCss: className '${source}' added or removed a variable after the initial render. This causes the components state to be reset and all children be re-mounted. Use the className 'will-change-variable' to avoid this warning. If this was caused by sibling components being added/removed, use a 'key' prop so React can track the component correctly.`,
-  );
-}
-
 function warnDirectionAdded() {
   console.log(
     `ReactNativeCss: an inline style added a direction after the initial render. This causes the components state to be reset and all children be re-mounted. To avoid this, give the style a direction from the start, such as { direction: isRTL ? "rtl" : undefined }, or use the className 'will-change-variable'.`,
   );
 }
 
-export function updateRules(
+function deriveRules(
   state: ComponentState,
-  // Either update the state with new props or use the current props
-  currentProps = state.currentProps,
-  inheritedVariables = state.inheritedVariables,
-  inheritedContainers = state.inheritedContainers,
-  forceUpdate = false,
-  isRerender = true,
-  // Nothing the element's own styles read has changed, so only what it publishes is derived again
-  keepStyles = false,
+  currentProps: ComponentState["currentProps"],
+  inheritedVariables: VariableContextValue,
+  inheritedContainers: ContainerContextValue,
+  forceUpdate: boolean,
+  isRerender: boolean,
+  keepStyles: boolean,
 ): ComponentState {
   const configs = state.configs;
 
@@ -101,6 +94,7 @@ export function updateRules(
     !state.animated &&
     !state.pressable &&
     !state.interactions &&
+    state.pressable === undefined &&
     (!isRerender || forceUpdate || state.isPlanState)
   ) {
     const config = configs[0]!;
@@ -132,15 +126,6 @@ export function updateRules(
             variables = entry.variables;
           } else {
             hash = configEntry.noVarHash;
-          }
-
-          if (process.env.NODE_ENV !== "production" && isRerender) {
-            if (
-              !config.keepsProvider &&
-              Boolean(variables) !== Boolean(state.variables)
-            ) {
-              warnVariableChange(source);
-            }
           }
 
           if (keepStyles) {
@@ -212,7 +197,7 @@ export function updateRules(
             fastSourceValue: source,
             fastStyleTarget: "style",
             animated: false,
-            pressable: false,
+            pressable: state.pressable,
             interactions: 0,
             isPlanState: true,
             ruleReads,
@@ -258,7 +243,6 @@ export function updateRules(
   const inlineVariables = new Set<InlineVariable>();
 
   let animated = false;
-  let pressable = false;
   let checkedInteractions = false;
 
   for (const config of configs) {
@@ -436,6 +420,7 @@ export function updateRules(
       // Kept styles never use the fast guards, so testGuards also compares what they read
       if (
         !keepStyles &&
+        state.pressable === undefined &&
         isShallowTarget &&
         !hadSpecialTarget &&
         !hasRuleGuards
@@ -459,36 +444,6 @@ export function updateRules(
         }
         if (hasRuleGuards) {
           guards.push(...ruleGuards!);
-        }
-      }
-    }
-
-    if (process.env.NODE_ENV !== "production") {
-      // Kept styles mean the element's own props and rules are unchanged, so it can't have added or removed anything
-      if (isRerender && !keepStyles) {
-        const pressable = activeFamily.has(weakKey);
-
-        if (
-          !config.keepsProvider &&
-          Boolean(variables) !== Boolean(state.variables)
-        ) {
-          if (providesDirection) {
-            warnDirectionAdded();
-          } else {
-            warnVariableChange(source);
-          }
-        } else if (Boolean(containers) !== Boolean(state.containers)) {
-          console.log(
-            `ReactNativeCss: className '${source}' added or removed a container after the initial render. This causes the components state to be reset and all children be re-mounted. This will cause unexpected behavior. Use the className 'will-change-container' to avoid this warning. If this was caused by sibling components being added/removed, use a 'key' prop so React can track the component correctly.`,
-          );
-        } else if (animated !== state.animated) {
-          console.log(
-            `ReactNativeCss: className '${source}' added or removed an animation after the initial render. This causes the components state to be reset and all children be re-mounted. This will cause unexpected behavior. Use the className 'will-change-animation' to avoid this warning. If this was caused by sibling components being added/removed, use a 'key' prop so React can track the component correctly.`,
-          );
-        } else if (pressable !== state.pressable) {
-          console.log(
-            `ReactNativeCss: className '${source}' added or removed a pressable state after the initial render. This causes the components state to be reset and all children be re-mounted. This will cause unexpected behavior. Use the className 'will-change-pressable' to avoid this warning. If this was caused by sibling components being added/removed, use a 'key' prop so React can track the component correctly.`,
-          );
         }
       }
     }
@@ -528,7 +483,15 @@ export function updateRules(
       interactions |= INTERACTION_LAYOUT;
     }
   }
-  pressable = Boolean(interactions & INTERACTION_ACTIVE);
+  // useNativeCss leaves pressable undefined on an element it never swaps for a Pressable
+  const pressable =
+    state.pressable === undefined
+      ? undefined
+      : Boolean(interactions & INTERACTION_ACTIVE);
+
+  if (pressable !== undefined) {
+    (guards ??= []).push(["p", "onPress", Boolean(currentProps?.onPress)]);
+  }
 
   const ruleReads: RenderReads = ruleReadsArr ?? EMPTY_READS;
 
@@ -667,6 +630,83 @@ export function updateRules(
     isPlanState: false,
     ruleReads,
   };
+}
+
+export function updateRules(
+  state: ComponentState,
+  // Either update the state with new props or use the current props
+  currentProps = state.currentProps,
+  inheritedVariables = state.inheritedVariables,
+  inheritedContainers = state.inheritedContainers,
+  forceUpdate = false,
+  isRerender = true,
+  // Nothing the element's own styles read has changed, so only what it publishes is derived again
+  keepStyles = false,
+): ComponentState {
+  const nextState = deriveRules(
+    state,
+    currentProps,
+    inheritedVariables,
+    inheritedContainers,
+    forceUpdate,
+    isRerender,
+    keepStyles,
+  );
+
+  if (process.env.NODE_ENV !== "production" && isRerender) {
+    warnOnRemount(state, nextState);
+  }
+
+  return nextState;
+}
+
+// useNativeCss picks the element's wrappers and component from these four fields, so changing one re-mounts it
+function warnOnRemount(previous: ComponentState, next: ComponentState) {
+  const classNames = describeClassNames(next.configs, next.currentProps);
+
+  if (
+    !next.configs[0]!.keepsProvider &&
+    Boolean(next.variables) !== Boolean(previous.variables)
+  ) {
+    if (next.interactions && next.interactions & PROVIDES_DIRECTION) {
+      warnDirectionAdded();
+      return;
+    }
+    console.log(
+      `ReactNativeCss: ${classNames} added or removed a variable after the initial render. This causes the components state to be reset and all children be re-mounted. Use the className 'will-change-variable' to avoid this warning. If this was caused by sibling components being added/removed, use a 'key' prop so React can track the component correctly.`,
+    );
+  } else if (Boolean(next.containers) !== Boolean(previous.containers)) {
+    console.log(
+      `ReactNativeCss: ${classNames} added or removed a container after the initial render. This causes the components state to be reset and all children be re-mounted. This will cause unexpected behavior. Use the className 'will-change-container' to avoid this warning. If this was caused by sibling components being added/removed, use a 'key' prop so React can track the component correctly.`,
+    );
+  } else if (next.animated !== previous.animated) {
+    console.log(
+      `ReactNativeCss: ${classNames} added or removed an animation after the initial render. This causes the components state to be reset and all children be re-mounted. This will cause unexpected behavior. Use the className 'will-change-animation' to avoid this warning. If this was caused by sibling components being added/removed, use a 'key' prop so React can track the component correctly.`,
+    );
+  } else if (rendersAsPressable(next) !== rendersAsPressable(previous)) {
+    console.log(
+      `ReactNativeCss: ${classNames} added or removed a pressable state after the initial render. This causes the components state to be reset and all children be re-mounted. This will cause unexpected behavior. Use the className 'will-change-pressable' to avoid this warning. If this was caused by sibling components being added/removed, use a 'key' prop so React can track the component correctly.`,
+    );
+  }
+}
+
+// useNativeCss swaps a View for a Pressable once it has an onPress, its own or the one an :active rule adds
+function rendersAsPressable(state: ComponentState) {
+  return (
+    state.pressable !== undefined &&
+    Boolean(state.pressable || state.currentProps?.onPress)
+  );
+}
+
+function describeClassNames(
+  configs: Config[],
+  props: Record<string, any> | undefined | null,
+): string {
+  const described = configs
+    .filter((config) => typeof props?.[config.source] === "string")
+    .map((config) => `${config.source} '${props?.[config.source]}'`);
+
+  return described.length ? described.join(", ") : "className 'undefined'";
 }
 
 /**
