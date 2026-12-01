@@ -1,0 +1,82 @@
+import fs from "node:fs";
+import { screen } from "@testing-library/react-native";
+import { View } from "react-native-css/components";
+import { colorScheme } from "react-native-css";
+import { render } from "./_tailwind";
+import { dimensions } from "../../../native/reactivity";
+
+type Case = { name: string; parent?: string; child: string; extraCss?: string; dark?: boolean };
+// Each case renders: parent>child ("in"), and a bare child ("alone"), and the child with the parent's classes merged ("same")
+const cases: Case[] = [
+  { name: "arbitrary bg", parent: "[--brand:red]", child: "bg-(--brand)" },
+  { name: "arbitrary bg var()", parent: "[--brand:red]", child: "bg-[var(--brand)]" },
+  { name: "arbitrary fallback", parent: "[--brand:red]", child: "bg-(--brand,blue)" },
+  { name: "arbitrary spacing", parent: "[--pad:12px]", child: "p-(--pad)" },
+  { name: "arbitrary size calc", parent: "[--s:4]", child: "size-[calc(var(--s)*4px)]" },
+  { name: "arbitrary text color", parent: "[--fg:#123456]", child: "text-(--fg)" },
+  { name: "md: arbitrary", parent: "md:[--brand:red]", child: "bg-(--brand)" },
+  { name: "dark: arbitrary", parent: "dark:[--brand:red]", child: "bg-(--brand)", dark: true },
+  { name: "dark: arbitrary (light)", parent: "dark:[--brand:red]", child: "bg-(--brand)" },
+  { name: "*: arbitrary", parent: "*:[--brand:red]", child: "bg-(--brand)" },
+  { name: "tw var override", parent: "[--tw-shadow-color:red]", child: "shadow-md" },
+  { name: "tw translate var", parent: "[--tw-translate-x:10px]", child: "translate-y-2" },
+  { name: "opacity var", parent: "[--o:0.5]", child: "opacity-(--o)" },
+  { name: "rgb alpha var", parent: "[--a:0.5]", child: "bg-[rgb(255_0_0/var(--a))]" },
+  { name: "same-element alpha", child: "[--a:0.5] bg-[rgb(0_0_255/var(--a))]" },
+  { name: "color-mix arbitrary", parent: "[--brand:red]", child: "bg-(--brand)/50" },
+  { name: "rotate var", parent: "[--r:45deg]", child: "rotate-(--r)" },
+  { name: "theme custom", child: "bg-brand p-4", extraCss: "@theme { --color-brand: #ff0000; }" },
+  { name: "theme inline", child: "bg-brand", extraCss: "@theme inline { --color-brand: var(--my-brand); } :root { --my-brand: green; }" },
+  { name: "root var used", child: "bg-(--brand)", extraCss: ":root { --brand: purple; }" },
+  { name: "root dark-only", child: "bg-(--brand,white)", extraCss: "@media (prefers-color-scheme: dark) { :root { --brand: black; } }" },
+  { name: "root dark-only (dark)", child: "bg-(--brand,white)", extraCss: "@media (prefers-color-scheme: dark) { :root { --brand: black; } }", dark: true },
+  { name: "@variant dark in root", child: "bg-(--brand,white)", extraCss: ":root { @variant dark { --brand: black; } }" },
+  { name: "@variant dark in root (dark)", child: "bg-(--brand,white)", extraCss: ":root { @variant dark { --brand: black; } }", dark: true },
+  { name: "theme light+dark", child: "bg-primary", extraCss: "@theme { --color-primary: white; } @layer theme { :root { @variant dark { --color-primary: black; } } }", dark: true },
+  { name: "custom utility", parent: "brand-red", child: "bg-(--brand)", extraCss: "@utility brand-red { --brand: red; }" },
+  { name: "custom utility same el", child: "brand-red bg-(--brand)", extraCss: "@utility brand-red { --brand: red; }" },
+  { name: "class theme (.theme-x)", parent: "theme-x", child: "bg-(--brand,white)", extraCss: ".theme-x { --brand: hotpink; }" },
+  { name: "universal custom", child: "p-(--g)", extraCss: "* { --g: 6px; }" },
+  { name: "html custom", child: "p-(--g)", extraCss: "html { --g: 6px; }" },
+  { name: "group arbitrary", parent: "group [--brand:red]", child: "group-hover:bg-(--brand)" },
+  { name: "safe-area var", child: "pt-safe" },
+  { name: "spacing override", child: "p-4", extraCss: "@theme { --spacing: 2px; }" },
+  { name: "font size var", parent: "[--fs:20px]", child: "text-(length:--fs)" },
+  { name: "border width var", parent: "[--bw:3px]", child: "border-(length:--bw)" },
+  { name: "*: plain utility", parent: "*:bg-red-500", child: "p-1" },
+  { name: "*: arbitrary, child reads own", parent: "*:[--brand:red] *:bg-(--brand)", child: "p-1" },
+  { name: "*: arbitrary + plain decl", parent: "*:[--brand:red]", child: "bg-(--brand) [--x:1]" },
+  { name: "child combinator hand-written", parent: "kids", child: "bg-(--brand,white)", extraCss: ".kids > * { --brand: red; }" },
+  { name: "descendant hand-written", parent: "kids", child: "bg-(--brand,white)", extraCss: ".kids * { --brand: red; }" },
+  { name: "zero arbitrary", parent: "[--w:0]", child: "w-(--w) opacity-(--w)" },
+  { name: "ring-offset-0 override", child: "ring-2 ring-offset-2 md:ring-offset-0" },
+  { name: "outline-offset-0 override", child: "outline-2 outline-offset-2 md:outline-offset-0" },
+];
+
+const results: Record<string, unknown> = {};
+afterAll(() => fs.writeFileSync(process.env.SCAN_OUT!, JSON.stringify(results, null, 1)));
+
+describe.each([["narrow", 375], ["md", 1024]] as const)("%s", (_s, width) => {
+  for (const c of cases) {
+    test(c.name, async () => {
+      dimensions.set({ ...dimensions.get(), width });
+      colorScheme.set(c.dark ? "dark" : "light");
+      const tree = (
+        <View>
+          {[
+            ...(c.parent ? [<View key="p" className={c.parent}><View testID="in" className={c.child} /></View>] : []),
+            <View key="a" testID="alone" className={c.child} />,
+            ...(c.parent ? [<View key="s" testID="same" className={`${c.parent} ${c.child}`} />] : []),
+          ]}
+        </View>
+      );
+      try {
+        await render(tree, { extraCss: c.extraCss });
+        const get = (id: string) => { try { const { children, testID, ...p } = screen.getByTestId(id, { hidden: true }).props; return p.style ?? null; } catch { return undefined; } };
+        results[`${_s} | ${c.name}`] = { in: get("in"), alone: get("alone"), same: get("same") };
+      } catch (e) {
+        results[`${_s} | ${c.name}`] = "THROW " + String(e);
+      }
+    });
+  }
+});
