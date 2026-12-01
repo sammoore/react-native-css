@@ -1,0 +1,10 @@
+{
+  "extends": "expo/tsconfig.base",
+  "compilerOptions": {
+    "strict": true,
+    "paths": {
+      "react-native-css": ["../../../src/index"],
+      "react-native-css/*": ["../../../src/*"]
+    }
+  }
+}

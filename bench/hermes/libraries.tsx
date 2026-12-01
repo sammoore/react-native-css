@@ -56,6 +56,8 @@ export interface BenchLibrary {
   View: ComponentType<any>;
   Text: ComponentType<any>;
   Pressable: ComponentType<any>;
+  ProbeView?: ComponentType<any>;
+  ProbePressable?: ComponentType<any>;
   ThemedView: ComponentType<{
     className?: string;
     theme?: ThemeName;

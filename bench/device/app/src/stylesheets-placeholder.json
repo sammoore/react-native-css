@@ -1,0 +1,8 @@
+{
+  "ref": "placeholder",
+  "bundleId": "placeholder",
+  "itemsCount": 1000,
+  "renders": 14,
+  "plain": { "s": [] },
+  "tailwind": { "s": [] }
+}

@@ -1,0 +1,21 @@
+{
+  "name": "react-native-css-bench-device-app",
+  "version": "0.1.0",
+  "private": true,
+  "main": "index.js",
+  "scripts": {
+    "prebuild": "expo prebuild --clean"
+  },
+  "dependencies": {
+    "expo": "58.1.0",
+    "nitro-core": "1.0.0-alpha.nightly.138.g43e09c161101",
+    "react": "19.3.0",
+    "react-native": "0.88.1",
+    "react-native-css-bench-native": "file:../nitro-bench",
+    "react-native-nitro-modules": "1.0.0-alpha.nightly.138.g43e09c161101"
+  },
+  "devDependencies": {
+    "@types/react": "~19.3.0",
+    "typescript": "~5.9.2"
+  }
+}

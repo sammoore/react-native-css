@@ -137,6 +137,8 @@ export function BenchBody({
       </View>
       <View key={renderKey} className={cls(CLASSES.container)}>
         {Array.from({ length: itemsCount }, (_, index) => {
+          const ItemView =
+            index === 0 && !raw && lib.ProbeView ? lib.ProbeView : View;
           if (index === 0 && onItem0Style && raw) {
             return (
               <ProbedHost
@@ -150,7 +152,7 @@ export function BenchBody({
             );
           }
           return (
-            <View
+            <ItemView
               key={index}
               testID={`item-${index}`}
               className={cls(darkUtilities ? CLASSES.darkItem : CLASSES.item)}
@@ -163,7 +165,7 @@ export function BenchBody({
               >
                 {index}
               </Text>
-            </View>
+            </ItemView>
           );
         })}
       </View>
@@ -205,15 +207,22 @@ export function FlatApp({
 }) {
   const View = themedRoot ? lib.ThemedView : lib.View;
   const Item = lib[component];
+  const ProbeItem =
+    component === "Pressable"
+      ? (lib.ProbePressable ?? Item)
+      : (lib.ProbeView ?? Item);
   return (
     <View key={renderKey}>
-      {Array.from({ length: itemsCount }, (_, index) => (
-        <Item
-          key={index}
-          testID={`item-${index}`}
-          className={className(index)}
-        />
-      ))}
+      {Array.from({ length: itemsCount }, (_, index) => {
+        const Comp = index === 0 ? ProbeItem : Item;
+        return (
+          <Comp
+            key={index}
+            testID={`item-${index}`}
+            className={className(index)}
+          />
+        );
+      })}
     </View>
   );
 }

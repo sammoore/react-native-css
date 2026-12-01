@@ -50,6 +50,13 @@ export interface BenchLibrary {
   Text: ComponentType<any>;
   Pressable: ComponentType<any>;
   /**
+   * Optional probed host components used only on item-0 during on-device runs
+   * so style assertions can inspect the resolved native style without
+   * react-test-renderer or overhead on items 1..N.
+   */
+  ProbeView?: ComponentType<any>;
+  ProbePressable?: ComponentType<any>;
+  /**
    * The suite's root View, providing THEMES[theme]'s variables via the
    * library's vars() mechanism. Defaults to "light".
    */
