@@ -7,6 +7,8 @@
     "prebuild": "expo prebuild --clean"
   },
   "dependencies": {
+    "colorjs.io": "0.7.0",
+    "debug": "^4.4.1",
     "expo": "58.1.0",
     "nitro-core": "1.0.0-alpha.nightly.138.g43e09c161101",
     "react": "19.3.0",

@@ -14,8 +14,19 @@
  * comparable between them.
  */
 import { buildTailwindCss, largeClassList } from "./tailwind";
+import {
+  uniqueClass,
+  type Expected,
+  type StylesheetName,
+  type StylesheetSource,
+} from "./theme";
 
-export type StylesheetName = "plain" | "tailwind";
+export {
+  uniqueClass,
+  type Expected,
+  type StylesheetName,
+  type StylesheetSource,
+};
 
 export const STYLESHEET: StylesheetName = (() => {
   const name = process.env.BENCH_CSS ?? "plain";
@@ -25,18 +36,6 @@ export const STYLESHEET: StylesheetName = (() => {
   return name;
 })();
 
-export interface Expected {
-  padding: number;
-  borderRadius: number;
-}
-
-/** A stylesheet as the libraries' build steps receive it. */
-export interface StylesheetSource {
-  name: StylesheetName;
-  /** CSS ready to compile: hand-written, or Tailwind output. */
-  css: string;
-}
-
 export interface Stylesheet extends StylesheetSource {
   /**
    * Resolved values the suite's sanity checks expect, given the library's
@@ -44,12 +43,6 @@ export interface Stylesheet extends StylesheetSource {
    */
   expected: (rem: number) => Expected;
 }
-
-/**
- * The nth class with a rule of its own, so no two share a rule set (see the
- * "unique rule sets" scenarios).
- */
-export const uniqueClass = (n: number) => `mt-[${n}px]`;
 
 function plainCss(uniqueClassCount: number) {
   return `

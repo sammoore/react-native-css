@@ -8,8 +8,14 @@ import type { ReactElement } from "react";
 import { Text as RNText, View as RNView, StyleSheet } from "react-native";
 
 import { CLASSES } from "./classes";
-import { THEME, THEMES, type BenchLibrary, type ThemeName } from "./libraries";
-import { uniqueClass, type Expected } from "./stylesheets";
+import {
+  THEME,
+  THEMES,
+  uniqueClass,
+  type BenchLibrary,
+  type Expected,
+  type ThemeName,
+} from "./theme";
 
 export const STABLE_INLINE = { marginTop: 1, opacity: 0.9 };
 

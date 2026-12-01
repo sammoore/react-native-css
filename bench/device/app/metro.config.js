@@ -21,10 +21,8 @@ config.watchFolders = Array.from(
   ]),
 );
 
-config.resolver.nodeModulesPaths = [
-  path.join(appDir, "node_modules"),
-  path.join(repoRoot, "node_modules"),
-];
+config.resolver.nodeModulesPaths = [path.join(appDir, "node_modules")];
+config.resolver.disableHierarchicalLookup = true;
 
 // Ensure generated/stylesheets.json exists even on a fresh checkout before
 // bundle.mjs runs.

@@ -23,7 +23,14 @@ import { vars } from "react-native-css/runtime";
 import artifact from "virtual:bench-artifact";
 
 import { reportSkipped } from "./harness";
-import type { StylesheetSource } from "./stylesheets";
+import {
+  THEME,
+  THEMES,
+  type BenchLibrary,
+  type ThemeName,
+} from "../theme";
+
+export { THEME, THEMES, type BenchLibrary, type ThemeName };
 
 const { StyleCollection } = nativeInternal;
 const VariableContextProvider = (nativeInternal as any)
@@ -33,52 +40,6 @@ const VariableContextProvider = (nativeInternal as any)
       children?: ReactNode;
     }>
   | undefined;
-
-export type ThemeName = "light" | "dark";
-
-export const THEMES: Record<ThemeName, Record<`--${string}`, string>> = {
-  light: {
-    "--color-primary": "#00a8ff",
-    "--color-gray": "#f0f0f0",
-    "--color-typography": "#000000",
-  },
-  dark: {
-    "--color-primary": "#273c75",
-    "--color-gray": "#353b48",
-    "--color-typography": "#ffffff",
-  },
-};
-
-export const THEME = THEMES.light;
-
-export interface BenchLibrary {
-  name: string;
-  View: ComponentType<any>;
-  Text: ComponentType<any>;
-  Pressable: ComponentType<any>;
-  ProbeView?: ComponentType<any>;
-  ProbePressable?: ComponentType<any>;
-  ThemedView: ComponentType<{
-    className?: string;
-    theme?: ThemeName;
-    children?: ReactNode;
-  }>;
-  VariableProvider?: ComponentType<{
-    className?: string;
-    theme: ThemeName;
-    children?: ReactNode;
-  }>;
-  ColorSchemeThemeProvider?: ComponentType<{
-    className?: string;
-    children?: ReactNode;
-  }>;
-  setRootTheme?: (theme: ThemeName) => void;
-  rem: number;
-  build(stylesheet: StylesheetSource): Promise<string>;
-  instantiate(artifact: string): () => void;
-  reset(): void;
-  counters?: () => Record<string, number>;
-}
 
 export type LibraryResult = BenchLibrary | { name: string; skip: string };
 

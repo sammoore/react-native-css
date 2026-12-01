@@ -33,7 +33,7 @@ import { styled, vars } from "react-native-css/runtime";
 import compiledSheets from "virtual:bench-stylesheets";
 
 import { CLASSES } from "../../../classes";
-import { THEMES, type BenchLibrary, type ThemeName } from "../../../libraries";
+import { THEMES, type BenchLibrary, type ThemeName } from "../../../theme";
 import {
   assertThemedStyles,
   BenchApp,
