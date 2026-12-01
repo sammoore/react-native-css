@@ -7,6 +7,11 @@ process.env.REACT_NATIVE_CSS_TEST_DEBUG = true;
 
 module.exports = {
   ...jestExpo,
-  testPathIgnorePatterns: ["dist/", "bench/hermes/.build/", ".*/_[a-zA-Z]"],
+  testPathIgnorePatterns: [
+    "dist/",
+    "bench/hermes/.build/",
+    "bench/device/",
+    ".*/_[a-zA-Z]",
+  ],
   setupFilesAfterEnv: ["./.config/jest.setup.js"],
 };

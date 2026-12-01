@@ -41,5 +41,8 @@
   "exclude": [
     "node_modules",
     "dist",
+    "bench/device/app",
+    "bench/device/nitro-bench",
+    "bench/device/.build",
   ]
 }
