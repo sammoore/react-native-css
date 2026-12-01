@@ -21,6 +21,7 @@ export default tseslint.config(
   globalIgnores([
     "**/dist/*",
     ".yarn/*",
+    "bench/hermes/.build/**",
     "**/eslint.config.[cm]js",
     "**/prettier.config.[cm]js",
     "**/babel.config.js",
@@ -79,6 +80,24 @@ export default tseslint.config(
             "Write `?: T | undefined`: under exactOptionalPropertyTypes a bare `?: T` rejects the explicit undefined React Native's own props accept.",
         },
       ],
+    },
+  },
+  // Plain CommonJS Node scripts in bench/ (jest reporter, runner): they have
+  // no type information, so type-aware rules would only report `any`.
+  {
+    files: ["bench/**/*.cjs"],
+    extends: [tseslint.configs.disableTypeChecked],
+    languageOptions: {
+      sourceType: "commonjs",
+      globals: {
+        __dirname: "readonly",
+        module: "writable",
+        process: "readonly",
+        require: "readonly",
+      },
+    },
+    rules: {
+      "@typescript-eslint/no-require-imports": "off",
     },
   },
 );
