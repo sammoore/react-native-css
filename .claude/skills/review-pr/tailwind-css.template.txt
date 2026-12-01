@@ -1,0 +1,23 @@
+/* eslint-disable */
+// Prints the CSS Tailwind v4 emits for some utilities, without @property noise.
+//   cp .claude/skills/review-pr/tailwind-css.template.txt <scratch>/tailwind-css.mjs
+//   node <scratch>/tailwind-css.mjs "$PWD" scale-3d 'rotate-(--x)' …
+import { createRequire } from "node:module";
+
+const [root, ...classes] = process.argv.slice(2);
+const require = createRequire(root + "/package.json");
+const postcss = require("postcss");
+const tailwind = require("@tailwindcss/postcss");
+
+const css =
+  `@import "tailwindcss/theme.css" layer(theme);\n` +
+  `@import "tailwindcss/utilities.css" layer(utilities) source(none);\n` +
+  classes.map((c) => `@source inline(${JSON.stringify(c)});`).join("\n");
+
+const { css: out } = await postcss([tailwind({ base: "x" + Date.now() })]).process(css, {
+  from: root + "/src/x.css",
+});
+
+// Drop the theme's variables and @property blocks, keep the utilities
+const utilities = out.slice(out.indexOf("@layer utilities"));
+console.log(utilities.replace(/@property[^}]+}\n?/g, "").replace(/\n\s*\n/g, "\n"));
