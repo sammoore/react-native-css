@@ -88,3 +88,17 @@ test("a cycle in a variable declared once is cut by the compiler", () => {
     opacity: 0.5,
   });
 });
+
+test("one variable reached again from two branches of one value, inherited, drops the reading declaration", () => {
+  registerCSS(
+    `.parent { --a: red; --b: blue; --c: green; --unrelated: 1; }
+     .mid { --a: var(--b) var(--c); --b: var(--a); --c: var(--a); }
+     .mid { --unrelated: 0.5; }
+     .child { color: var(--a); opacity: var(--unrelated); }`,
+    { inlineVariables: false },
+  );
+  render(nested);
+  expect(screen.getByTestId("child").props.style).toStrictEqual({
+    opacity: 0.5,
+  });
+});
