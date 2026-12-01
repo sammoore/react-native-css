@@ -176,6 +176,11 @@
     "."
   ],
   "scripts": {
+    "bench": "node bench/run.cjs",
+    "bench:dev": "node --expose-gc ./node_modules/jest/bin/jest.js -c .config/bench.jest.config.cjs",
+    "bench:prod": "NODE_ENV=production node --expose-gc ./node_modules/jest/bin/jest.js -c .config/bench.jest.config.cjs",
+    "bench:tailwind": "BENCH_CSS=tailwind node bench/run.cjs",
+    "bench:tw-shape": "jest -c .config/bench.jest.config.cjs --testMatch '**/*.diag.tsx'",
     "build": "bob build",
     "clean": "find . -name 'node_modules' -type d -prune -exec rm -rf '{}' +; yarn install --immutable --immutable-cache --check-cache; yarn build; yes | yarn example expo prebuild --clean",
     "clean:android": "yarn clean && yarn example android",
@@ -257,6 +262,7 @@
     "babel-preset-expo": "57.0.11",
     "commitlint": "^20.0.0",
     "eas-build-cache-provider": "^16.4.2",
+    "esbuild": "^0.25",
     "eslint": "^9.30.1",
     "eslint-config-prettier": "^10.1.5",
     "eslint-plugin-prettier": "^5.5.1",
