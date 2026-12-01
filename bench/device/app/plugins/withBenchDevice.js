@@ -104,14 +104,8 @@ function withAndroidBench(config) {
         );
       } else if (contents.includes("getDefaultReactHost(")) {
         contents = contents.replace(
-          /getDefaultReactHost\(([\s\S]*?)\)/,
-          (match) =>
-            match.includes("jsBundleFilePath")
-              ? match
-              : match.replace(
-                  /\)$/,
-                  `,\n      jsBundleFilePath = File(applicationContext.getExternalFilesDir(null), "override.hbc").takeIf { it.exists() }?.absolutePath\n    )`,
-                ),
+          "context = applicationContext,",
+          `context = applicationContext,\n      jsBundleFilePath = File(applicationContext.getExternalFilesDir(null), "override.hbc").takeIf { it.exists() }?.absolutePath,`,
         );
       }
     }
@@ -174,39 +168,6 @@ function withIosBench(config) {
 #else
     return Bundle.main.url(forResource: "main", withExtension: "jsbundle")`,
       );
-    }
-
-    // iOS 27 requires UIScene / SceneDelegate if Expo's template didn't add one.
-    if (!contents.includes("UIWindowSceneDelegate")) {
-      const moduleMatch = contents.match(/withModuleName:\s*"([^"]+)"/);
-      const moduleName = moduleMatch ? moduleMatch[1] : "main";
-      contents = contents.replace(
-        /\n#if os\(iOS\) \|\| os\(tvOS\)\n\s*window = UIWindow\(frame: UIScreen\.main\.bounds\)\n\s*factory\.startReactNative\([\s\S]*?#endif\n/,
-        "\n",
-      );
-      contents += `
-
-class SceneDelegate: UIResponder, UIWindowSceneDelegate {
-  var window: UIWindow?
-
-  func scene(
-    _ scene: UIScene,
-    willConnectTo session: UISceneSession,
-    options connectionOptions: UIScene.ConnectionOptions
-  ) {
-    guard let windowScene = scene as? UIWindowScene,
-          let appDelegate = UIApplication.shared.delegate as? AppDelegate else { return }
-    let window = UIWindow(windowScene: windowScene)
-    self.window = window
-    appDelegate.window = window
-    appDelegate.reactNativeFactory?.startReactNative(
-      withModuleName: "${moduleName}",
-      in: window,
-      launchOptions: nil
-    )
-  }
-}
-`;
     }
 
     mod.modResults.contents = contents;

@@ -11,6 +11,7 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  writeFileSync,
 } from "node:fs";
 import os from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -358,14 +359,29 @@ export function buildIosApp({
     process.stderr.write("[build] running expo prebuild --platform ios...\n");
     run(
       join(APP_DIR, "node_modules", ".bin", "expo"),
-      ["prebuild", "--platform", "ios", "--clean"],
+      ["prebuild", "--platform", "ios", "--clean", "--no-install"],
       { cwd: APP_DIR, stdio: ["ignore", "inherit", "inherit"] },
     );
-    // Nitro V1 on RN 0.88 uses SwiftPM (`npx react-native spm add --deintegrate`).
+    // Ensure Xcode build phases can locate the active Node binary even in non-login shells.
+    writeFileSync(
+      join(iosDir, ".xcode.env.local"),
+      `export NODE_BINARY="${process.execPath}"\n`,
+    );
+    // Nitro V1 on RN 0.88 uses SwiftPM via React Native's setup-apple-spm.js.
     process.stderr.write("[build] configuring RN 0.88 SwiftPM for Nitro V1...\n");
     run(
-      join(APP_DIR, "node_modules", ".bin", "react-native"),
-      ["spm", "add", "--deintegrate"],
+      process.execPath,
+      [
+        join(
+          APP_DIR,
+          "node_modules",
+          "react-native",
+          "scripts",
+          "setup-apple-spm.js",
+        ),
+        "add",
+        "--deintegrate",
+      ],
       { cwd: APP_DIR, stdio: ["ignore", "inherit", "inherit"] },
     );
   }
@@ -373,9 +389,12 @@ export function buildIosApp({
   const dd = join(BUILD_DIR, "ios", `derived-${sdk}`);
   rmSync(dd, { recursive: true, force: true });
 
-  const projectOrWorkspace = existsSync(join(iosDir, "RNCssBench.xcworkspace"))
-    ? ["-workspace", "RNCssBench.xcworkspace"]
-    : ["-project", "RNCssBench.xcodeproj"];
+  // SwiftPM-injected projects build directly from the .xcodeproj (not CocoaPods .xcworkspace).
+  const usesSpm = existsSync(join(iosDir, ".spm-injected.json"));
+  const projectOrWorkspace =
+    !usesSpm && existsSync(join(iosDir, "RNCssBench.xcworkspace"))
+      ? ["-workspace", "RNCssBench.xcworkspace"]
+      : ["-project", "RNCssBench.xcodeproj"];
 
   const dest = simulator
     ? "generic/platform=iOS Simulator"
