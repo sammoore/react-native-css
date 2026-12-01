@@ -1,31 +1,11 @@
 /* eslint-disable */
 /**
- * The benchmark tree and scenarios, shared by every library under test so
- * each one renders exactly the same components, classes and CSS.
+ * Synchronous Jest / Hermes CLI benchmark suite driver.
  *
- * The tree mirrors the on-device benchmark app: a root View providing CSS
- * variables (each library's ThemedView), a header, and a container of
- * ITEMS_COUNT item Views (6 classes, one var() color), each with a Text child
- * (3 classes, one var() color) — 2,003 views at the default 1,000 items.
- *
- * Theme-change scenarios mount the same 2,003-view tree once and toggle
- * between light and dark themes across each mechanism the library supports:
- * - `:root prefers-color-scheme` (Appearance / colorScheme.set)
- * - `dark: utilities` (media-query rules without CSS variables)
- * - `vars() provider` (root vars() with static children)
- * - `VariableContextProvider` (NW5's non-deprecated variable provider)
- * - `useColorScheme + vars()` (NW4's ThemeProvider pattern)
- *
- * Targeted scenarios after them use flat trees of plain Views, each isolating
- * one runtime path. Memory scenarios measure retained JS heap after forced GC
- * while the 2,003-view tree stays mounted.
- *
- * BENCH_CSS selects the stylesheet (see stylesheets.ts). Every class name
- * rendered here is listed in CLASSES (classes.ts), so the Tailwind build
- * generates exactly those utilities.
+ * Uses the shared trees, scenarios and style checks in ./scenarios.tsx so the
+ * Jest, Hermes CLI and on-device runners all exercise the exact same trees.
  */
-import type { ReactElement } from "react";
-import { Text as RNText, View as RNView, StyleSheet } from "react-native";
+import { StyleSheet } from "react-native";
 
 import { CLASSES } from "./classes";
 import {
@@ -42,14 +22,17 @@ import {
   WARMUP_RUNS,
   type Renderer,
 } from "./harness";
-import { THEME, THEMES, type BenchLibrary, type ThemeName } from "./libraries";
+import type { BenchLibrary, ThemeName } from "./libraries";
 import {
-  loadStylesheet,
-  STYLESHEET,
-  uniqueClass,
-  type Expected,
-  type Stylesheet,
-} from "./stylesheets";
+  assertThemedStyles,
+  BenchApp,
+  BenchBody,
+  RENDER_SCENARIOS,
+  THEME_SCENARIO_DEFS,
+  type RunState,
+  type ThemeScenarioDef,
+} from "./scenarios";
+import { loadStylesheet, STYLESHEET, type Stylesheet } from "./stylesheets";
 
 export const ITEMS_COUNT = Number(process.env.BENCH_ITEMS ?? 1000);
 const MEM_RUNS = Number(process.env.BENCH_MEM_RUNS ?? 3);
@@ -60,483 +43,106 @@ const MEM_RUNS = Number(process.env.BENCH_MEM_RUNS ?? 3);
  */
 const RENDERS = 1 + WARMUP_RUNS + RUNS;
 
-const STABLE_INLINE = { marginTop: 1, opacity: 0.9 };
-
-type Mode = "styled" | "stable-inline" | "fresh-inline" | "unstyled" | "raw";
-
-interface AppProps {
-  lib: BenchLibrary;
-  mode: Mode;
-  renderKey: number;
-  tick: number;
-}
-
-function BenchBody({
-  lib,
-  mode,
-  renderKey,
-  tick,
-  darkUtilities = false,
-}: AppProps & { darkUtilities?: boolean }) {
-  const raw = mode === "raw";
-  const unstyled = raw || mode === "unstyled";
-  const View = raw ? RNView : lib.View;
-  const Text = raw ? RNText : lib.Text;
-  const cls = (className: string) => (unstyled ? undefined : className);
-  const itemStyle =
-    mode === "stable-inline"
-      ? STABLE_INLINE
-      : mode === "fresh-inline"
-        ? { marginTop: tick, opacity: 0.9 }
-        : undefined;
-
-  return (
-    <>
-      <View
-        className={cls(darkUtilities ? CLASSES.darkHeader : CLASSES.header)}
-      >
-        <Text
-          className={cls(darkUtilities ? CLASSES.darkTitle : CLASSES.title)}
-        >
-          Benchmark
-        </Text>
-      </View>
-      <View key={renderKey} className={cls(CLASSES.container)}>
-        {Array.from({ length: ITEMS_COUNT }, (_, index) => (
-          <View
-            key={index}
-            testID={`item-${index}`}
-            className={cls(darkUtilities ? CLASSES.darkItem : CLASSES.item)}
-            style={itemStyle}
-          >
-            <Text
-              className={cls(
-                darkUtilities ? CLASSES.darkItemText : CLASSES.itemText,
-              )}
-            >
-              {index}
-            </Text>
-          </View>
-        ))}
-      </View>
-    </>
-  );
-}
-
-function BenchApp(props: AppProps) {
-  const raw = props.mode === "raw";
-  const unstyled = raw || props.mode === "unstyled";
-  const View = raw ? RNView : props.lib.View;
-  const Root = unstyled ? View : props.lib.ThemedView;
-  return (
-    <Root className={unstyled ? undefined : CLASSES.root}>
-      <BenchBody {...props} />
-    </Root>
-  );
-}
-
-/**
- * Flat trees for the targeted scenarios: ITEMS_COUNT Views under a plain
- * root, without the themed tree's variables or Text children, so each one
- * isolates a single runtime path.
- */
-function FlatApp({
-  lib,
-  className,
-  renderKey,
-  component = "View",
-  themedRoot = false,
-}: {
-  lib: BenchLibrary;
-  className: (index: number) => string;
-  renderKey: number;
-  /** The item component. */
-  component?: "View" | "Pressable";
-  /** Provide the theme variables from the root, for classes that read them. */
-  themedRoot?: boolean;
-}) {
-  const View = themedRoot ? lib.ThemedView : lib.View;
-  const Item = lib[component];
-  return (
-    <View key={renderKey}>
-      {Array.from({ length: ITEMS_COUNT }, (_, index) => (
-        <Item
-          key={index}
-          testID={`item-${index}`}
-          className={className(index)}
-        />
-      ))}
-    </View>
-  );
-}
-
-interface RunState {
-  renderKey: number;
-  tick: number;
-}
-
-interface Scenario {
-  name: string;
-  /**
-   * - remount: swap the container key, so the old tree unmounts after the new
-   *   one renders. Live components keep shared style observables alive, so
-   *   this measures the cached path.
-   * - rerender: update the same tree in place.
-   * - mount: unmount the previous tree, then mount a fresh one (both timed),
-   *   so nothing cached by live components carries over between runs.
-   */
-  kind: "remount" | "rerender" | "mount";
-  render: (lib: BenchLibrary, state: RunState) => ReactElement;
-  /** Sanity check that styles were applied. */
-  check?: (renderer: Renderer, expected: Expected) => void;
-}
-
-interface ThemeScenario {
-  name: string;
-  /** Whether this library supports this theme-switching mechanism. */
-  supported: (lib: BenchLibrary) => boolean;
-  /**
-   * Mount the 2,003-view tree once in light mode, and return a step function
-   * that switches to the given theme.
-   */
-  mount: (lib: BenchLibrary) => {
-    renderer: Renderer;
-    setTheme: (theme: ThemeName) => void;
-  };
-}
-
-function themed(mode: Mode) {
-  return (lib: BenchLibrary, { renderKey, tick }: RunState) => (
-    <BenchApp lib={lib} mode={mode} renderKey={renderKey} tick={tick} />
-  );
-}
-
-function flat(
-  className: (index: number, state: RunState) => string,
-  component: "View" | "Pressable" = "View",
-  themedRoot = false,
-) {
-  return (lib: BenchLibrary, state: RunState) => (
-    <FlatApp
-      lib={lib}
-      className={(index) => className(index, state)}
-      renderKey={state.renderKey}
-      component={component}
-      themedRoot={themedRoot}
-    />
-  );
-}
-
 /** The first item's flattened styles, across the wrapper and host nodes. */
 function firstItemStyles(renderer: Renderer) {
   return renderer.root
     .findAll((node) => node.props.testID === "item-0")
-    .map((node) => StyleSheet.flatten(node.props.style))
+    .map((node) => StyleSheet.flatten(node.props.style) as Record<string, any>)
     .filter(Boolean);
 }
 
-/**
- * The parts of a style the checks compare. Libraries may emit shorthands
- * (padding) or longhands (paddingTop, ...), so read either.
- */
-function summarize(style: Record<string, any>) {
+function mountThemeScenario(lib: BenchLibrary, def: ThemeScenarioDef) {
+  const body = (
+    <BenchBody
+      lib={lib}
+      mode="styled"
+      renderKey={0}
+      tick={0}
+      itemsCount={ITEMS_COUNT}
+      darkUtilities={def.mechanism === "dark-utilities"}
+    />
+  );
+  let renderer!: Renderer;
+
+  if (def.mechanism === "root-media" || def.mechanism === "dark-utilities") {
+    const View = lib.View;
+    act(() => {
+      lib.setRootTheme!("light");
+      renderer = create(<View className={CLASSES.root}>{body}</View>);
+    });
+    return {
+      renderer,
+      setTheme: (theme: ThemeName) => {
+        act(() => {
+          lib.setRootTheme!(theme);
+        });
+      },
+    };
+  }
+
+  if (def.mechanism === "vars-provider") {
+    const Root = lib.ThemedView;
+    act(() => {
+      lib.setRootTheme?.("light");
+      renderer = create(
+        <Root className={CLASSES.root} theme="light">
+          {body}
+        </Root>,
+      );
+    });
+    return {
+      renderer,
+      setTheme: (theme: ThemeName) => {
+        act(() => {
+          renderer.update(
+            <Root className={CLASSES.root} theme={theme}>
+              {body}
+            </Root>,
+          );
+        });
+      },
+    };
+  }
+
+  if (def.mechanism === "variable-context-provider") {
+    const Provider = lib.VariableProvider!;
+    act(() => {
+      lib.setRootTheme?.("light");
+      renderer = create(
+        <Provider className={CLASSES.root} theme="light">
+          {body}
+        </Provider>,
+      );
+    });
+    return {
+      renderer,
+      setTheme: (theme: ThemeName) => {
+        act(() => {
+          renderer.update(
+            <Provider className={CLASSES.root} theme={theme}>
+              {body}
+            </Provider>,
+          );
+        });
+      },
+    };
+  }
+
+  // use-color-scheme-vars (NW4 ThemeProvider pattern)
+  const Provider = lib.ColorSchemeThemeProvider!;
+  act(() => {
+    lib.setRootTheme!("light");
+    renderer = create(<Provider className={CLASSES.root}>{body}</Provider>);
+  });
   return {
-    padding: style.padding ?? style.paddingTop,
-    borderRadius: style.borderRadius ?? style.borderTopLeftRadius,
-    backgroundColor: style.backgroundColor,
+    renderer,
+    setTheme: (theme: ThemeName) => {
+      act(() => {
+        lib.setRootTheme!(theme);
+      });
+    },
   };
 }
-
-/** Rounded, and colored by the active theme's primary color. */
-function expectThemed(
-  renderer: Renderer,
-  expected: Expected,
-  theme: ThemeName = "light",
-) {
-  expect(firstItemStyles(renderer).map(summarize)).toContainEqual(
-    expect.objectContaining({
-      borderRadius: expected.borderRadius,
-      backgroundColor: THEMES[theme]["--color-primary"],
-    }),
-  );
-}
-
-function expectPadded(renderer: Renderer, expected: Expected) {
-  expect(firstItemStyles(renderer).map(summarize)).toContainEqual(
-    expect.objectContaining({ padding: expected.padding }),
-  );
-}
-
-/**
- * Padded, and the inline border colour resolved from the root's variables.
- * React Native has no borderInlineColor, so a library may write the colour
- * there (not drawn) or to the start/end or left/right keys; read any of them,
- * so the check confirms the variable resolved without fixing the key.
- */
-function expectAxisBorder(renderer: Renderer, expected: Expected) {
-  expect(
-    firstItemStyles(renderer).map((style) => ({
-      padding: style.padding ?? style.paddingTop,
-      inlineColor:
-        style.borderStartColor ??
-        style.borderLeftColor ??
-        style.borderInlineColor,
-    })),
-  ).toContainEqual({
-    padding: expected.padding,
-    inlineColor: THEME["--color-primary"],
-  });
-}
-
-const SCENARIOS: Scenario[] = [
-  {
-    name: "remount",
-    kind: "remount",
-    render: themed("styled"),
-    check: expectThemed,
-  },
-  {
-    name: "remount, stable inline style",
-    kind: "remount",
-    render: themed("stable-inline"),
-    check: expectThemed,
-  },
-  {
-    name: "rerender, same props",
-    kind: "rerender",
-    render: themed("styled"),
-    check: expectThemed,
-  },
-  {
-    name: "rerender, new inline style",
-    kind: "rerender",
-    render: themed("fresh-inline"),
-    check: expectThemed,
-  },
-  {
-    name: "remount, wrapped without classes",
-    kind: "remount",
-    render: themed("unstyled"),
-  },
-  { name: "remount, raw react-native", kind: "remount", render: themed("raw") },
-
-  // Targeted scenarios: each isolates one runtime path.
-  {
-    name: "mount, shared className",
-    kind: "mount",
-    render: flat(() => CLASSES.flat),
-    check: expectPadded,
-  },
-  {
-    // Same rules, but a distinct string per item: defeats caches keyed on the
-    // className string (e.g. the split cache) while still sharing rule sets.
-    name: "mount, unique className strings",
-    kind: "mount",
-    render: flat((index) => CLASSES.flat + " ".repeat(index + 1)),
-    check: expectPadded,
-  },
-  {
-    // A distinct rule set per item, the same ones every run. Libraries that
-    // keep resolved styles for class strings they've seen serve later runs
-    // from that cache; others resolve every instance again.
-    name: "mount, unique rule sets, repeat",
-    kind: "mount",
-    render: flat((index) => `${CLASSES.flat} ${uniqueClass(index)}`),
-    check: expectPadded,
-  },
-  {
-    // A distinct rule set per item that no earlier run has used, so no cache
-    // can help: every library resolves every instance from scratch.
-    name: "mount, unique rule sets, first time",
-    kind: "mount",
-    render: flat(
-      (index, { tick }) =>
-        `${CLASSES.flat} ${uniqueClass(tick * ITEMS_COUNT + index)}`,
-    ),
-    check: expectPadded,
-  },
-  {
-    // Alternates between two rule sets in place, exercising updateRules.
-    name: "rerender, className toggles",
-    kind: "rerender",
-    render: flat((_, { tick }) =>
-      tick % 2 ? CLASSES.toggleA : CLASSES.toggleB,
-    ),
-    check: expectPadded,
-  },
-  {
-    // Interaction state on Pressable, the component every library applies
-    // active: to (some apply it only there, so a View would skip the work).
-    name: "mount, active: pseudo-class",
-    kind: "mount",
-    render: flat(() => CLASSES.active, "Pressable"),
-    check: expectPadded,
-  },
-  {
-    // Media query: rule matching reads and subscribes to the window width.
-    name: "mount, media query",
-    kind: "mount",
-    render: flat(() => CLASSES.media),
-    check: expectPadded,
-  },
-  {
-    // A themed card with an inline-axis border (border-x-<colour>): the colour
-    // is a variable, so it resolves at runtime on every element, next to a
-    // themed background. Tailwind emits border-inline-color, which React
-    // Native has no key for.
-    name: "mount, themed axis border colour",
-    kind: "mount",
-    render: flat(() => CLASSES.axisBorder, "View", true),
-    check: expectAxisBorder,
-  },
-];
-
-/**
- * Theme-change scenarios: the 2,003-view tree stays mounted while the theme
- * toggles dark/light/dark... Each library runs every mechanism that applies
- * to it, so options can be compared both within and across libraries.
- */
-const THEME_SCENARIOS: ThemeScenario[] = [
-  {
-    // Pure CSS :root + @media (prefers-color-scheme: dark), switched via
-    // Appearance / colorScheme.set with no root provider re-render.
-    name: "theme change, :root prefers-color-scheme",
-    supported: (lib) => Boolean(lib.setRootTheme),
-    mount: (lib) => {
-      const View = lib.View;
-      const body = <BenchBody lib={lib} mode="styled" renderKey={0} tick={0} />;
-      let renderer!: Renderer;
-      act(() => {
-        lib.setRootTheme!("light");
-        renderer = create(<View className={CLASSES.root}>{body}</View>);
-      });
-      return {
-        renderer,
-        setTheme: (theme) => {
-          act(() => {
-            lib.setRootTheme!(theme);
-          });
-        },
-      };
-    },
-  },
-  {
-    // Direct dark: media-query utilities (no CSS variables), switched via
-    // Appearance / colorScheme.set.
-    name: "theme change, dark: utilities",
-    supported: (lib) => Boolean(lib.setRootTheme),
-    mount: (lib) => {
-      const View = lib.View;
-      const body = (
-        <BenchBody
-          lib={lib}
-          mode="styled"
-          renderKey={0}
-          tick={0}
-          darkUtilities
-        />
-      );
-      let renderer!: Renderer;
-      act(() => {
-        lib.setRootTheme!("light");
-        renderer = create(<View className={CLASSES.root}>{body}</View>);
-      });
-      return {
-        renderer,
-        setTheme: (theme) => {
-          act(() => {
-            lib.setRootTheme!(theme);
-          });
-        },
-      };
-    },
-  },
-  {
-    // Root vars() provider with stable children so React bails out on the
-    // static subtree and only variable consumers re-render.
-    name: "theme change, vars() provider",
-    supported: () => true,
-    mount: (lib) => {
-      const Root = lib.ThemedView;
-      const body = <BenchBody lib={lib} mode="styled" renderKey={0} tick={0} />;
-      let renderer!: Renderer;
-      act(() => {
-        lib.setRootTheme?.("light");
-        renderer = create(
-          <Root className={CLASSES.root} theme="light">
-            {body}
-          </Root>,
-        );
-      });
-      return {
-        renderer,
-        setTheme: (theme) => {
-          act(() => {
-            renderer.update(
-              <Root className={CLASSES.root} theme={theme}>
-                {body}
-              </Root>,
-            );
-          });
-        },
-      };
-    },
-  },
-  {
-    // NW5's recommended <VariableContextProvider /> replacement for vars().
-    name: "theme change, VariableContextProvider",
-    supported: (lib) => Boolean(lib.VariableProvider),
-    mount: (lib) => {
-      const Provider = lib.VariableProvider!;
-      const body = <BenchBody lib={lib} mode="styled" renderKey={0} tick={0} />;
-      let renderer!: Renderer;
-      act(() => {
-        lib.setRootTheme?.("light");
-        renderer = create(
-          <Provider className={CLASSES.root} theme="light">
-            {body}
-          </Provider>,
-        );
-      });
-      return {
-        renderer,
-        setTheme: (theme) => {
-          act(() => {
-            renderer.update(
-              <Provider className={CLASSES.root} theme={theme}>
-                {body}
-              </Provider>,
-            );
-          });
-        },
-      };
-    },
-  },
-  {
-    // NW4's ThemeProvider pattern: useColorScheme() + vars() on the root View,
-    // switched via colorScheme.set().
-    name: "theme change, useColorScheme + vars()",
-    supported: (lib) =>
-      Boolean(lib.ColorSchemeThemeProvider && lib.setRootTheme),
-    mount: (lib) => {
-      const Provider = lib.ColorSchemeThemeProvider!;
-      const body = <BenchBody lib={lib} mode="styled" renderKey={0} tick={0} />;
-      let renderer!: Renderer;
-      act(() => {
-        lib.setRootTheme!("light");
-        renderer = create(<Provider className={CLASSES.root}>{body}</Provider>);
-      });
-      return {
-        renderer,
-        setTheme: (theme) => {
-          act(() => {
-            lib.setRootTheme!(theme);
-          });
-        },
-      };
-    },
-  },
-];
 
 const MIB = 1024 * 1024;
 const round = (n: number) => Math.round(n * 100) / 100;
@@ -560,11 +166,11 @@ export function runSuite(lib: BenchLibrary) {
       artifact = await lib.build(stylesheet);
     }, 120_000);
 
-    for (const scenario of SCENARIOS) {
+    for (const scenario of RENDER_SCENARIOS) {
       test(scenario.name, async () => {
         lib.instantiate(artifact)();
         const state: RunState = { renderKey: 0, tick: 0 };
-        const element = () => scenario.render(lib, state);
+        const element = () => scenario.render(lib, state, ITEMS_COUNT);
         const initial = lib.counters?.();
         let renderer!: Renderer;
         act(() => {
@@ -608,9 +214,12 @@ export function runSuite(lib: BenchLibrary) {
         }
         report(lib.name, scenario.name, stats, extra);
 
-        scenario.check?.(renderer, stylesheet.expected(lib.rem));
+        scenario.check?.(
+          firstItemStyles(renderer),
+          stylesheet.expected(lib.rem),
+        );
 
-        if (scenario === SCENARIOS[0]) {
+        if (scenario === RENDER_SCENARIOS[0]) {
           await profile(`${lib.name}-${stylesheet.name}-remount`, () => {
             for (let i = 0; i < RUNS; i++) step();
           });
@@ -622,18 +231,18 @@ export function runSuite(lib: BenchLibrary) {
       });
     }
 
-    for (const scenario of THEME_SCENARIOS) {
-      if (!scenario.supported(lib)) continue;
-      test(scenario.name, () => {
+    for (const def of THEME_SCENARIO_DEFS) {
+      if (!def.supported(lib)) continue;
+      test(def.name, () => {
         lib.instantiate(artifact)();
         const expected = stylesheet.expected(lib.rem);
         const initial = lib.counters?.();
-        const { renderer, setTheme } = scenario.mount(lib);
+        const { renderer, setTheme } = mountThemeScenario(lib, def);
         const firstRender = lib.counters?.();
 
         // Confirm light mounted, and confirm dark applies on the first switch
         // so a broken theme trigger can never pass as a fast no-op.
-        expectThemed(renderer, expected, "light");
+        assertThemedStyles(firstItemStyles(renderer), expected, "light");
 
         let current: ThemeName = "light";
         let checkedDark = false;
@@ -642,7 +251,7 @@ export function runSuite(lib: BenchLibrary) {
           setTheme(current);
           if (!checkedDark && current === "dark") {
             checkedDark = true;
-            expectThemed(renderer, expected, "dark");
+            assertThemedStyles(firstItemStyles(renderer), expected, "dark");
           }
         };
 
@@ -664,9 +273,9 @@ export function runSuite(lib: BenchLibrary) {
             );
           }
         }
-        report(lib.name, scenario.name, stats, extra);
+        report(lib.name, def.name, stats, extra);
 
-        expectThemed(renderer, expected, current);
+        assertThemedStyles(firstItemStyles(renderer), expected, current);
 
         act(() => {
           renderer.unmount();
@@ -696,7 +305,13 @@ export function runSuite(lib: BenchLibrary) {
           let renderer!: Renderer;
           act(() => {
             renderer = create(
-              <BenchApp lib={lib} mode={mode} renderKey={renderKey} tick={0} />,
+              <BenchApp
+                lib={lib}
+                mode={mode}
+                renderKey={renderKey}
+                tick={0}
+                itemsCount={ITEMS_COUNT}
+              />,
             );
           });
           for (let i = 0; i < WARMUP_RUNS; i++) {
@@ -708,12 +323,16 @@ export function runSuite(lib: BenchLibrary) {
                   mode={mode}
                   renderKey={renderKey}
                   tick={i + 1}
+                  itemsCount={ITEMS_COUNT}
                 />,
               );
             });
           }
           if (mode === "styled") {
-            expectThemed(renderer, stylesheet.expected(lib.rem));
+            assertThemedStyles(
+              firstItemStyles(renderer),
+              stylesheet.expected(lib.rem),
+            );
           }
 
           flushGc();
