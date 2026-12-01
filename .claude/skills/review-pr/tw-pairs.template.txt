@@ -1,0 +1,22 @@
+import fs from "node:fs";
+const [inp, out] = process.argv.slice(2);
+const css = JSON.parse(fs.readFileSync(inp, "utf8"));
+const W = {}, R = {};
+for (const [cls, text] of Object.entries(css)) {
+  const u = text.slice(text.indexOf("@layer utilities"));
+  // strip @property and @layer properties
+  const body = u.replace(/@layer properties[\s\S]*$/, "");
+  const declared = new Set([...body.matchAll(/(--[\w-]+)\s*:/g)].map(m => m[1]));
+  const read = new Set([...body.matchAll(/var\((--[\w-]+)/g)].map(m => m[1]));
+  for (const v of declared) (W[v] ??= []).push(cls);
+  for (const v of read) if (!declared.has(v)) (R[v] ??= []).push(cls);
+}
+const pick = (a, n) => { if (a.length <= n) return a; const s = []; for (let i = 0; i < n; i++) s.push(a[Math.floor(i * a.length / n)]); return s; };
+const pairs = new Map();
+for (const v of Object.keys(W)) {
+  if (!R[v]) continue;
+  for (const w of pick(W[v], 4)) for (const r of pick(R[v], 4)) pairs.set(`${w} ${r}`, [w, r]);
+}
+fs.writeFileSync(out, JSON.stringify([...pairs].map(([k, v]) => [k, v])));
+console.log("vars with cross-class readers:", Object.keys(W).filter(v => R[v]).length, "pairs", pairs.size);
+console.log(Object.keys(W).filter(v => R[v]).join(" "));

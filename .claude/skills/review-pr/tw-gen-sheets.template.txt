@@ -1,0 +1,17 @@
+// Usage: node gen.mjs <root> <sheets-in.json: [[name, [classes]]]> <out.json>
+import { createRequire } from "node:module";
+import fs from "node:fs";
+const root = process.argv[2];
+const require = createRequire(root + "/package.json");
+const { compile } = require("@tailwindcss/node");
+const sheets = JSON.parse(fs.readFileSync(process.argv[3], "utf8"));
+const base = root + "/src/__tests__/vendor/tailwind";
+const input = `@import "tailwindcss/theme.css" layer(theme);\n@import "tailwindcss/utilities.css" layer(utilities) source(none);\n@import "tailwindcss-safe-area";\n`;
+const out = {};
+const t0 = Date.now();
+for (const [name, classes] of sheets) {
+  const c = await compile(input, { base, onDependency() {} });
+  out[name] = c.build(classes);
+}
+fs.writeFileSync(process.argv[4], JSON.stringify(out));
+console.error(sheets.length, "sheets in", Date.now() - t0, "ms");

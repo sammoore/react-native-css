@@ -1,0 +1,48 @@
+/* eslint-disable */
+// Template, never committed. Copy it to
+// src/__tests__/native/validator-check.test.tsx in each worktree, edit CASES,
+// run `yarn test validator-check` and compare the CHK lines between sides.
+// Each CSS body renders with variables folded at build time and kept for the
+// runtime, and the style goes through React Native's validators, so a
+// regression into a throw shows up as THROWS.
+import { StyleSheet } from "react-native";
+import processFilter from "react-native/Libraries/StyleSheet/processFilter";
+import processTransform from "react-native/Libraries/StyleSheet/processTransform";
+
+import { render, screen } from "@testing-library/react-native";
+import { View } from "react-native-css/components/View";
+import { registerCSS, testID } from "react-native-css/jest";
+
+const CASES = [
+  "transform: translate(10px, 20px) rotate(45deg);",
+  "--t: rotate(45deg) translateX(10px); transform: var(--t);",
+  "--t: none; translate: var(--t);",
+  "--s: 2, 3; transform: scale(var(--s));",
+  "--f: blur(2px), brightness(1.5); filter: var(--f);",
+];
+
+const VALIDATORS = { transform: processTransform, filter: processFilter } as const;
+
+for (const [mode, options] of [
+  ["folded", {}],
+  ["kept", { inlineVariables: false }],
+] as const) {
+  test.each(CASES)(`${mode} %s`, (body) => {
+    registerCSS(`.a { ${body} }`, options as any);
+    render(<View testID={testID} className="a" />);
+    const style: any = StyleSheet.flatten(screen.getByTestId(testID).props.style) ?? {};
+
+    const checks: string[] = [];
+    for (const [key, validate] of Object.entries(VALIDATORS)) {
+      if (style[key] === undefined) continue;
+      try {
+        (validate as (v: unknown) => unknown)(style[key]);
+        checks.push(`${key} ok`);
+      } catch {
+        checks.push(`${key} THROWS`);
+      }
+    }
+
+    console.log(`CHK ${mode} | ${body} => ${JSON.stringify(style)} [${checks.join(", ") || "-"}]`);
+  });
+}
