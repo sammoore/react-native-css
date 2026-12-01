@@ -1,0 +1,72 @@
+/* eslint-disable */
+// Template, never committed. Copy it to
+// src/__tests__/vendor/tailwind/tailwind-scan.test.tsx in each worktree, edit
+// CLASSES, run `SCAN_OUT=<side>.json yarn test tailwind-scan`, then diff the
+// JSON files. It renders real Tailwind output with the library's defaults and
+// checks each style with React Native's own validators.
+import { writeFileSync } from "node:fs";
+
+import processBackgroundImage from "react-native/Libraries/StyleSheet/processBackgroundImage";
+import processBoxShadow from "react-native/Libraries/StyleSheet/processBoxShadow";
+import processFilter from "react-native/Libraries/StyleSheet/processFilter";
+import processTransform from "react-native/Libraries/StyleSheet/processTransform";
+
+import { renderSimple } from "./_tailwind";
+
+const CLASSES = [
+  // transforms
+  "translate-x-4", "-translate-y-2", "translate-1/2", "translate-none", "translate-3d",
+  "scale-50", "scale-x-75", "-scale-x-100", "scale-none", "scale-3d", "scale-z-150",
+  "rotate-45", "-rotate-12", "rotate-none", "rotate-x-45", "rotate-y-12", "skew-x-6", "-skew-x-12",
+  "transform", "transform-none", "translate-x-4 rotate-45 scale-110", "rotate-45 scale-x-150",
+  "rotate-45 skew-x-6", "translate-x-4 translate-y-2", "translate-x-1/2 -translate-y-1/2",
+  "scale-50 scale-none", "rotate-(--a) [--a:30deg]", "scale-(--s) [--s:2]",
+  // filters, shadows
+  "blur-sm", "brightness-50", "grayscale", "drop-shadow-md", "drop-shadow-lg drop-shadow-red-500/50",
+  "blur-sm brightness-50 drop-shadow-md", "shadow-sm", "shadow-md", "shadow-md shadow-red-500",
+  "inset-shadow-sm", "ring-2 ring-blue-500", "shadow-md inset-shadow-sm ring-2", "text-shadow-md",
+  // transitions, gradients, colors, fonts, zeros
+  "transition-colors duration-200 ease-in-out", "animate-spin",
+  "bg-linear-to-r from-red-500 via-green-500 to-blue-500", "bg-radial from-red-500 to-blue-500",
+  "bg-red-500/50", "font-sans", "font-mono", "opacity-0", "translate-y-0", "scale-0", "m-0",
+];
+
+const validators: Record<string, (v: any) => unknown> = {
+  transform: processTransform,
+  filter: processFilter,
+  boxShadow: processBoxShadow,
+  experimental_backgroundImage: processBackgroundImage,
+};
+
+const results: Record<string, unknown> = {};
+
+test.each(CLASSES)("%s", async (className) => {
+  let style: any;
+  let renderError: string | undefined;
+  try {
+    style = ((await renderSimple({ className })) as any)?.props?.style;
+  } catch (e: any) {
+    renderError = String(e?.message ?? e);
+  }
+
+  // An animated style is an array, and every array has a .filter method
+  const checks: Record<string, string> = {};
+  if (style && !Array.isArray(style)) {
+    for (const [key, validate] of Object.entries(validators)) {
+      if (style[key] === undefined) continue;
+      try {
+        const out = validate(style[key]);
+        checks[key] =
+          Array.isArray(out) && out.length === 0 && Array.isArray(style[key]) && style[key].length > 0
+            ? "DROPPED by React Native"
+            : "ok";
+      } catch (e: any) {
+        checks[key] = "THROWS: " + String(e?.message ?? e).split("\n")[0];
+      }
+    }
+  }
+
+  results[className] = { style, checks, ...(renderError ? { renderError } : {}) };
+});
+
+afterAll(() => writeFileSync(process.env.SCAN_OUT!, JSON.stringify(results, null, 1)));

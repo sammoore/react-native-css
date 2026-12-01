@@ -1,0 +1,8 @@
+import { createRequire } from "node:module";
+const require = createRequire(process.argv[2] + "/package.json");
+const tw = require("tailwindcss");
+const ds = await tw.__unstable__loadDesignSystem(`@import "tailwindcss/theme.css";`, { base: process.argv[2], loadStylesheet: async (id, base) => { const p = require.resolve(id.replace(/^tailwindcss/, "tailwindcss") , {paths:[base]}); return { path: p, base, content: require("fs").readFileSync(p, "utf8") }; } });
+const list = ds.getClassList().map(([c]) => c);
+console.log(list.length);
+require("fs").writeFileSync(process.argv[3], JSON.stringify(list));
+console.log(ds.getVariants().length, ds.getVariants().map(v=>v.name).join(" ").slice(0,600));
