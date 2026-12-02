@@ -151,11 +151,21 @@ export const PixelRatio = {
     Math.round(size * window.scale) / window.scale,
 };
 
+const appStateEvents = emitter();
+export const AppState = {
+  currentState: "active" as const,
+  addEventListener: (_type: string, listener: Listener) =>
+    appStateEvents.add(listener),
+};
+
 export const Platform = {
   OS: "ios" as const,
   Version: "18.0",
   isPad: false,
   isTV: false,
+  constants: {
+    reactNativeVersion: { major: 0, minor: 86, patch: 3 },
+  },
   select: (specifics: Record<string, unknown>) =>
     "ios" in specifics
       ? specifics.ios
@@ -186,6 +196,7 @@ export default {
   StyleSheet,
   AccessibilityInfo,
   Appearance,
+  AppState,
   Dimensions,
   PixelRatio,
   Platform,

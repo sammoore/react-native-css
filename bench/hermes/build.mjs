@@ -41,13 +41,31 @@ const benchDir = join(root, "bench");
 
 const { values: args } = parseArgs({
   options: {
+    "lib": { type: "string", default: "nw5" },
     "src": { type: "string", default: join(root, "src") },
     "out": { type: "string", default: join(here, ".build", "bench.js") },
     "filter": { type: "string", default: "" },
     "no-hbc": { type: "boolean", default: false },
   },
 });
+const lib = args.lib;
 const src = resolve(args.src);
+const nw4InteropDir = process.env.BENCH_NW4_INTEROP
+  ? resolve(process.env.BENCH_NW4_INTEROP)
+  : null;
+
+if (lib === "nw4") {
+  if (!nw4InteropDir) {
+    throw new Error(
+      "BENCH_NW4_INTEROP must be set to an installed react-native-css-interop directory for --lib nw4",
+    );
+  }
+  if ((process.env.BENCH_CSS ?? "plain") === "tailwind") {
+    throw new Error(
+      "NativeWind v4 uses Tailwind CSS v3, so BENCH_CSS=tailwind is unsupported for --lib nw4",
+    );
+  }
+}
 
 process.env.NODE_ENV ??= "production";
 const production = process.env.NODE_ENV === "production";
@@ -90,17 +108,28 @@ const extensions = [
 
 // 1. The stylesheet artifact, built and compiled in Node.
 mkdirSync(join(here, ".build"), { recursive: true });
-const prebuildFile = join(here, ".build", "prebuild.cjs");
-await esbuild.build({
-  stdin: {
-    contents: `
+const prebuildFile = join(here, ".build", `prebuild-${lib}.cjs`);
+const compileSnippet =
+  lib === "nw4"
+    ? `
+      import { CLASSES } from "./bench/classes";
+      import { loadStylesheet } from "./bench/stylesheets";
+      const { cssToReactNativeRuntime } = require(${JSON.stringify(join(nw4InteropDir, "dist", "css-to-rn"))});
+      export async function artifact(uniqueClassCount) {
+        const sheet = await loadStylesheet(Object.values(CLASSES), uniqueClassCount);
+        return JSON.stringify(cssToReactNativeRuntime(sheet.css));
+      }`
+    : `
       import { CLASSES } from "./bench/classes";
       import { loadStylesheet } from "./bench/stylesheets";
       import { compile } from "react-native-css/compiler";
       export async function artifact(uniqueClassCount) {
         const sheet = await loadStylesheet(Object.values(CLASSES), uniqueClassCount);
         return JSON.stringify(compile(sheet.css, {}).stylesheet());
-      }`,
+      }`;
+await esbuild.build({
+  stdin: {
+    contents: compileSnippet,
     resolveDir: root,
     loader: "ts",
   },
@@ -143,9 +172,14 @@ const redirects = {
     build.onResolve({ filter: /^react-native$/ }, () => ({
       path: reactNativeShim,
     }));
-    // Only animated styles load Reanimated; the suite has none.
+    // Pin react[/sub] to this checkout's copy so external libraries (e.g. NW4)
+    // never bundle a second React instance.
+    build.onResolve({ filter: /^react(\/.*)?$/ }, (a) => ({
+      path: require.resolve(a.path, { paths: [root] }),
+    }));
+    // Only animated / safe-area styles load these optional peer deps; the suite has none.
     build.onResolve(
-      { filter: /^react-native-(reanimated|worklets)$/ },
+      { filter: /^react-native-(reanimated|worklets|safe-area-context)$/ },
       (a) => ({
         path: a.path,
         namespace: "stub",
@@ -155,6 +189,21 @@ const redirects = {
       contents: `throw new Error("${a.path} is not available in the bench bundle");`,
       loader: "js",
     }));
+    build.onResolve({ filter: /^virtual:bench-lib$/ }, () => ({
+      path: join(here, "libs", `${lib}.tsx`),
+    }));
+    if (nw4InteropDir) {
+      build.onResolve(
+        { filter: /^react-native-css-interop(\/.*)?$/ },
+        (a) => {
+          const [, sub = ""] = a.path.match(/^react-native-css-interop(\/.*)?$/);
+          return build.resolve(`./${sub ? sub.slice(1) : "dist/index"}`, {
+            resolveDir: nw4InteropDir,
+            kind: a.kind,
+          });
+        },
+      );
+    }
     // Production React has no act(); flush the mock scheduler instead, as
     // the jest bench config does.
     if (production) {
@@ -205,6 +254,7 @@ const bundled = await esbuild.build({
   // Syntax is lowered below, the way an app's release build lowers it.
   target: "esnext",
   jsx: "automatic",
+  loader: { ".js": "jsx" },
   define: {
     "process.env.NODE_ENV": JSON.stringify(process.env.NODE_ENV),
     "__BENCH_ENV__": JSON.stringify(env),
@@ -277,7 +327,7 @@ if (!args["no-hbc"]) {
 }
 
 console.log(
-  `built ${out}${hbc ? ` and ${hbc}` : ""} (src: ${src}, ` +
+  `built ${out}${hbc ? ` and ${hbc}` : ""} (lib: ${lib}, src: ${src}, ` +
     `${process.env.NODE_ENV}, ${process.env.BENCH_CSS ?? "plain"} CSS, ` +
     `${ITEMS} items, BENCH_GC=${process.env.BENCH_GC ?? "0"})`,
 );

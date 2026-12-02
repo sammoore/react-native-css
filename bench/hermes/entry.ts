@@ -8,15 +8,17 @@
 import { runSuite } from "../suite";
 import { runCollected, setTestPath } from "./globals";
 import { CLOCK, ENGINE, GC, MODE } from "./harness";
-import { nw5, withLibrary } from "./libraries";
+import { withLibrary } from "./libraries";
+// @ts-ignore resolved by bench/hermes/build.mjs
+import { createLibrary, testFile } from "virtual:bench-lib";
 
 declare const __BENCH_FILTER__: string;
 
-setTestPath("nw5.bench.tsx");
+setTestPath(testFile);
 console.log(
   `# engine=${ENGINE} mode=${MODE} clock=${CLOCK.name} gc-between-runs=${GC}`,
 );
-withLibrary(nw5(), runSuite);
+withLibrary(createLibrary(), runSuite);
 
 runCollected(__BENCH_FILTER__ ? new RegExp(__BENCH_FILTER__) : undefined).then(
   (failures) => {

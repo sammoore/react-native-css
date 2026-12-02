@@ -46,6 +46,7 @@ export async function runDeviceBench(opts) {
   const {
     platform,
     device: requestedDevice,
+    lib = "nw5",
     ref = "WORKTREE",
     css = "plain",
     runs = 10,
@@ -135,6 +136,7 @@ export async function runDeviceBench(opts) {
   if (!hbcPath) {
     bundleMeta = await buildDeviceBundle({
       platform,
+      lib,
       ref,
       items,
       runs,
@@ -304,6 +306,7 @@ if (resolve(process.argv[1] ?? "") === resolve(fileURLToPath(import.meta.url))) 
     options: {
       platform: { type: "string" },
       device: { type: "string" },
+      lib: { type: "string", default: "nw5" },
       ref: { type: "string", default: "WORKTREE" },
       css: { type: "string", default: "plain" },
       runs: { type: "string", default: "10" },
@@ -335,6 +338,7 @@ if (resolve(process.argv[1] ?? "") === resolve(fileURLToPath(import.meta.url))) 
     const out = await runDeviceBench({
       platform: values.platform,
       device: values.device,
+      lib: values.lib,
       ref: values.ref,
       css: values.css,
       runs: Number(values.runs),
@@ -360,7 +364,7 @@ if (resolve(process.argv[1] ?? "") === resolve(fileURLToPath(import.meta.url))) 
       console.log(
         `# engine=${h.engine} platform=${h.platform} build=${h.build} ` +
           `device=${JSON.stringify(h.device?.model ?? "unknown")} ` +
-          `css=${h.css} gc=${h.gc} ref=${h.ref} md5=${String(h.pushedMd5 ?? "").slice(0, 12)}`,
+          `lib=${h.lib ?? values.lib} css=${h.css} gc=${h.gc} ref=${h.ref} md5=${String(h.pushedMd5 ?? "").slice(0, 12)}`,
       );
       for (const r of out.results) {
         console.log(`BENCH ${JSON.stringify(r)}`);

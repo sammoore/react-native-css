@@ -56,6 +56,10 @@ node bench/device/run.mjs --platform ios --css tailwind --json
 # Compare two commits (builds native app once, swaps override.hbc per round)
 node bench/device/compare.mjs bench HEAD --platform android --rounds 4
 node bench/device/compare.mjs bench HEAD --platform ios --rounds 4 --json
+
+# Compare NativeWind v4 vs v5 on-device (plain CSS; reuses the same native app)
+BENCH_NW4_INTEROP=/path/to/react-native-css-interop \
+  node bench/device/compare.mjs nw4 nw5 --platform ios --rounds 4
 ```
 
 Useful flags:
@@ -64,6 +68,8 @@ Useful flags:
 | --- | --- | --- |
 | `--platform` | required | `ios` or `android` |
 | `--device` | first physical | Specific UDID / adb serial |
+| `--lib` | `nw5` | Library adapter (`nw5` or `nw4`; NW4 requires `BENCH_NW4_INTEROP`) |
+| `--libs` | — | Comma-separated libraries for `compare.mjs` (e.g. `nw4,nw5`) |
 | `--ref` | `WORKTREE` | Git ref to bundle (for `run.mjs`) |
 | `--css` | `plain` | `plain` or `tailwind` |
 | `--runs` / `--warmup` | `10` / `3` | Timed and warmup iterations |

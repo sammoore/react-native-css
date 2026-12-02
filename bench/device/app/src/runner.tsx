@@ -15,25 +15,19 @@ import {
   type ReactElement,
 } from "react";
 import {
-  Appearance,
   Platform,
-  Pressable as RNPressable,
   StyleSheet,
-  Text as RNText,
   View as RNView,
 } from "react-native";
 
 import { BenchNative } from "react-native-css-bench-native";
-import { Pressable } from "react-native-css/components/Pressable";
-import { Text } from "react-native-css/components/Text";
-import { View } from "react-native-css/components/View";
-import * as nativeInternal from "react-native-css/native-internal";
-import { styled, vars } from "react-native-css/runtime";
+// @ts-ignore resolved by metro.config.js
+import { createDeviceLibrary } from "virtual:bench-library";
 // @ts-ignore resolved by metro.config.js
 import compiledSheets from "virtual:bench-stylesheets";
 
 import { CLASSES } from "../../../classes";
-import { THEMES, type BenchLibrary, type ThemeName } from "../../../theme";
+import type { ThemeName } from "../../../theme";
 import {
   assertThemedStyles,
   BenchApp,
@@ -41,16 +35,12 @@ import {
   RENDER_SCENARIOS,
   THEME_SCENARIO_DEFS,
   type RunState,
-  type ThemeScenarioDef,
 } from "../../../scenarios";
 import type { BenchRunConfig } from "./config";
+import { applyAppearanceColorScheme, type DeviceBenchLibrary } from "./libs/types";
 
 const BUNDLE_EVAL_MS =
   BenchNative.getMonotonicMs() - BenchNative.getProcessStartMs();
-
-const { StyleCollection } = nativeInternal;
-const VariableContextProvider = (nativeInternal as any)
-  .VariableContextProvider;
 
 const MIB = 1024 * 1024;
 const round = (n: number) => Math.round(n * 100) / 100;
@@ -102,35 +92,6 @@ async function waitForPaint(): Promise<number> {
   await nextFrame();
   await nextFrame();
   return BenchNative.getMonotonicMs();
-}
-
-/**
- * Switch Appearance color scheme and await the OS change event that drives
- * react-native-css's colorScheme observable.
- */
-function applyAppearanceColorScheme(theme: ThemeName): Promise<void> {
-  return new Promise((resolve) => {
-    if (Appearance.getColorScheme() === theme) {
-      Appearance.setColorScheme(theme);
-      resolve();
-      return;
-    }
-    let settled = false;
-    let timer: ReturnType<typeof setTimeout>;
-    const finish = () => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      sub.remove();
-      resolve();
-    };
-    const sub = Appearance.addChangeListener(({ colorScheme }) => {
-      if (colorScheme === theme) finish();
-    });
-    // Safety fallback if the OS already matched or suppressed the callback.
-    timer = setTimeout(finish, 1000);
-    Appearance.setColorScheme(theme);
-  });
 }
 
 function expectedFor(css: "plain" | "tailwind", rem: number) {
@@ -219,69 +180,19 @@ const styles = StyleSheet.create({
   },
 });
 
-function createDeviceLibrary(
-  item0StyleRef: { current: Record<string, any> | undefined },
-): BenchLibrary {
-  const CaptureView = ({ style, ...rest }: any) => {
-    item0StyleRef.current = StyleSheet.flatten(style) as
-      | Record<string, any>
-      | undefined;
-    return <RNView {...rest} style={style} />;
-  };
-  const CapturePressable = ({ style, ...rest }: any) => {
-    const resolved = typeof style === "function" ? style({ pressed: false }) : style;
-    item0StyleRef.current = StyleSheet.flatten(resolved) as
-      | Record<string, any>
-      | undefined;
-    return <RNPressable {...rest} style={style} />;
-  };
-
-  const ProbeView = styled(CaptureView, { className: "style" });
-  const ProbePressable = styled(CapturePressable, { className: "style" });
-
-  const themeVars: Record<ThemeName, unknown> = {
-    light: vars(THEMES.light),
-    dark: vars(THEMES.dark),
-  };
-
-  return {
-    name: "nw5",
-    View,
-    Text,
-    Pressable,
-    ProbeView,
-    ProbePressable,
-    ThemedView: ({ theme = "light", ...props }) => (
-      <View {...props} style={themeVars[theme] as any} />
-    ),
-    VariableProvider: VariableContextProvider
-      ? ({ theme, children, ...props }) => (
-          <VariableContextProvider value={THEMES[theme]}>
-            <View {...props}>{children}</View>
-          </VariableContextProvider>
-        )
-      : undefined,
-    setRootTheme: (theme) => Appearance.setColorScheme(theme),
-    rem: 14,
-    build: async () => "",
-    instantiate: () => () => {},
-    reset: () => {
-      StyleCollection.styles.clear();
-      StyleCollection.keyframes.clear();
-      (nativeInternal as any).resetVariableRegistries?.();
-    },
-  };
-}
-
 async function runAllScenarios(
   config: BenchRunConfig,
   bridge: HostBridge,
   item0StyleRef: { current: Record<string, any> | undefined },
   onProgress: (progress: BenchRunProgress) => void,
 ) {
-  const lib = createDeviceLibrary(item0StyleRef);
+  const lib: DeviceBenchLibrary = createDeviceLibrary(item0StyleRef);
   const sheetData =
     config.css === "tailwind" ? compiledSheets.tailwind : compiledSheets.plain;
+  const applyTheme = (theme: ThemeName) =>
+    lib.applyRootTheme
+      ? lib.applyRootTheme(theme)
+      : applyAppearanceColorScheme(theme);
   const expected = expectedFor(config.css, lib.rem);
   const filterRe = config.filter ? new RegExp(config.filter) : null;
 
@@ -321,8 +232,13 @@ async function runAllScenarios(
   };
 
   const resetAndInject = () => {
+    if (sheetData == null) {
+      throw new Error(
+        `Stylesheet "${config.css}" is not available for library "${lib.name}"`,
+      );
+    }
     lib.reset();
-    StyleCollection.inject(sheetData);
+    lib.injectStylesheet(sheetData);
   };
 
   // Cold-start measurement: inject stylesheet once and measure first render.
@@ -334,6 +250,7 @@ async function runAllScenarios(
 
   const header: Record<string, unknown> = {
     engine: "hermes",
+    lib: lib.name,
     platform: Platform.OS,
     osVersion: String(Platform.Version),
     build: BenchNative.buildType,
@@ -405,7 +322,7 @@ async function runAllScenarios(
       pushProgress(scenario.name);
       try {
         resetAndInject();
-        await applyAppearanceColorScheme("light");
+        await applyTheme("light");
         bridge.clearItem0Style();
 
         const state: RunState = { renderKey: 0, tick: 0 };
@@ -492,7 +409,7 @@ async function runAllScenarios(
       pushProgress(def.name);
       try {
         resetAndInject();
-        await applyAppearanceColorScheme("light");
+        await applyTheme("light");
         bridge.clearItem0Style();
 
         const body = (
@@ -512,6 +429,10 @@ async function runAllScenarios(
             def.mechanism === "dark-utilities"
           ) {
             return <lib.View className={CLASSES.root}>{body}</lib.View>;
+          }
+          if (def.mechanism === "use-color-scheme-vars") {
+            const Provider = lib.ColorSchemeThemeProvider!;
+            return <Provider className={CLASSES.root}>{body}</Provider>;
           }
           if (def.mechanism === "vars-provider") {
             return (
@@ -551,9 +472,10 @@ async function runAllScenarios(
 
           if (
             def.mechanism === "root-media" ||
-            def.mechanism === "dark-utilities"
+            def.mechanism === "dark-utilities" ||
+            def.mechanism === "use-color-scheme-vars"
           ) {
-            await applyAppearanceColorScheme(current);
+            await applyTheme(current);
             // Match the 2-frame paint window used by provider-driven updates.
             await nextFrame();
             tCommit = BenchNative.getMonotonicMs();
@@ -613,7 +535,7 @@ async function runAllScenarios(
       } catch (err: any) {
         failures.push(`${def.name}: ${err?.message ?? String(err)}`);
       } finally {
-        await applyAppearanceColorScheme("light");
+        await applyTheme("light");
         await bridge.render(null);
         await waitForPaint();
         await sleep(config.delayMs);
@@ -634,7 +556,7 @@ async function runAllScenarios(
 
         for (let run = 0; run < config.memRuns; run++) {
           resetAndInject();
-          await applyAppearanceColorScheme("light");
+          await applyTheme("light");
           bridge.clearItem0Style();
           gcOk = flushGc();
           await sleep(100);

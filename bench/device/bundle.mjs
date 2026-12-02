@@ -1,22 +1,28 @@
 /* eslint-disable */
 /**
- * Build a Hermes bytecode override bundle (`override.hbc`) for a given git ref
- * (or working tree) without rebuilding the native iOS/Android app.
+ * Build a Hermes bytecode override bundle (`override.hbc`) for a given library
+ * and git ref (or working tree) without rebuilding the native iOS/Android app.
  *
- * Compiles BOTH `plain` and `tailwind` stylesheets in Node using the target
- * ref's OWN `src/compiler/` (so compiler PRs are always accurately measured
- * and stale Metro caches can never leak), writes `app/generated/stylesheets.json`,
- * runs Expo Metro (`expo export:embed --dev false --reset-cache`) pointing
- * `react-native-css` at the target ref's `src/`, and compiles to `.hbc` with
+ * Compiles the stylesheets in Node using the target library/ref's own compiler
+ * (so compiler changes are accurately measured and stale Metro caches can never
+ * leak), writes `app/generated/stylesheets.json`, runs Expo Metro
+ * (`expo export:embed --dev false --reset-cache`), and compiles to `.hbc` with
  * RN 0.88's `hermesc -O`.
  *
  * Usage:
- *   node bench/device/bundle.mjs --platform ios|android [--ref HEAD] [--items 1000]
- *                                [--runs 10] [--warmup 3] [--out <dir>]
+ *   node bench/device/bundle.mjs --platform ios|android [--lib nw5|nw4]
+ *                                [--ref HEAD] [--items 1000] [--runs 10]
+ *                                [--warmup 3] [--out <dir>]
  */
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -54,29 +60,16 @@ function findHermesc() {
 }
 
 /**
- * Compile both `plain` and `tailwind` stylesheets in Node using `srcDir/compiler`.
+ * Load raw plain and/or Tailwind v4 CSS strings in Node via bench/stylesheets.ts.
  */
-async function compileStylesheets(srcDir, uniqueClassCount, workDir) {
-  const selfAlias = {
-    name: "self-alias",
-    setup(build) {
-      build.onResolve({ filter: /^react-native-css(\/.*)?$/ }, (a) => {
-        const [, sub = ""] = a.path.match(/^react-native-css(\/.*)?$/);
-        return build.resolve(`./${sub ? sub.slice(1) : "index"}`, {
-          resolveDir: srcDir,
-          kind: a.kind,
-        });
-      });
-    },
-  };
-  const prebuildFile = join(workDir, "prebuild-sheets.cjs");
+async function loadRawCss(uniqueClassCount, workDir, { includeTailwind = true } = {}) {
+  const helperFile = join(workDir, "load-css.cjs");
   await esbuild.build({
     stdin: {
       contents: `
         import { CLASSES } from "./bench/classes";
         import { buildTailwindCss } from "./bench/tailwind";
-        import { compile } from "react-native-css/compiler";
-        import { uniqueClass } from "./bench/stylesheets";
+        import { uniqueClass } from "./bench/theme";
 
         const TAILWIND_THEME = \`
 @theme {
@@ -99,22 +92,68 @@ async function compileStylesheets(srcDir, uniqueClassCount, workDir) {
 }
 \`;
 
-        export async function buildBoth(count) {
+        export async function loadCss(count, wantTailwind) {
           process.env.BENCH_CSS = "plain";
           const { loadStylesheet } = await import("./bench/stylesheets");
           const plainSheet = await loadStylesheet(Object.values(CLASSES), count);
-          const plain = compile(plainSheet.css, {}).stylesheet();
 
-          const classes = new Set(
-            Object.values(CLASSES)
-              .flatMap((c) => c.split(/\\s+/))
-              .filter(Boolean),
-          );
-          for (let n = 0; n < count; n++) classes.add(uniqueClass(n));
-          const twCss = await buildTailwindCss([...classes], TAILWIND_THEME);
-          const tailwind = compile(twCss, {}).stylesheet();
+          let twCss = null;
+          if (wantTailwind) {
+            const classes = new Set(
+              Object.values(CLASSES)
+                .flatMap((c) => c.split(/\\s+/))
+                .filter(Boolean),
+            );
+            for (let n = 0; n < count; n++) classes.add(uniqueClass(n));
+            twCss = await buildTailwindCss([...classes], TAILWIND_THEME);
+          }
 
-          return { plain, tailwind };
+          return { plainCss: plainSheet.css, twCss };
+        }
+      `,
+      resolveDir: root,
+      loader: "ts",
+    },
+    bundle: true,
+    platform: "node",
+    format: "cjs",
+    packages: "external",
+    outfile: helperFile,
+    define: { __dirname: JSON.stringify(benchDir) },
+    logLevel: "warning",
+    logOverride: { "package.json": "silent" },
+  });
+  delete require.cache[require.resolve(helperFile)];
+  const { loadCss } = require(helperFile);
+  return loadCss(uniqueClassCount, includeTailwind);
+}
+
+/**
+ * Compile both `plain` and `tailwind` stylesheets in Node using `srcDir/compiler`.
+ */
+async function compileNw5Stylesheets(srcDir, uniqueClassCount, workDir) {
+  const { plainCss, twCss } = await loadRawCss(uniqueClassCount, workDir, {
+    includeTailwind: true,
+  });
+  const selfAlias = {
+    name: "self-alias",
+    setup(build) {
+      build.onResolve({ filter: /^react-native-css(\/.*)?$/ }, (a) => {
+        const [, sub = ""] = a.path.match(/^react-native-css(\/.*)?$/);
+        return build.resolve(`./${sub ? sub.slice(1) : "index"}`, {
+          resolveDir: srcDir,
+          kind: a.kind,
+        });
+      });
+    },
+  };
+  const compilerFile = join(workDir, "compile-nw5.cjs");
+  await esbuild.build({
+    stdin: {
+      contents: `
+        import { compile } from "react-native-css/compiler";
+        export function compileSheet(css) {
+          return compile(css, {}).stylesheet();
         }
       `,
       resolveDir: root,
@@ -125,23 +164,130 @@ async function compileStylesheets(srcDir, uniqueClassCount, workDir) {
     format: "cjs",
     packages: "external",
     plugins: [selfAlias],
-    outfile: prebuildFile,
-    define: { __dirname: JSON.stringify(benchDir) },
+    outfile: compilerFile,
     logLevel: "warning",
     logOverride: { "package.json": "silent" },
   });
-
-  // Clear Node require cache if re-running inside the same process.
-  delete require.cache[require.resolve(prebuildFile)];
-  const { buildBoth } = require(prebuildFile);
-  return buildBoth(uniqueClassCount);
+  delete require.cache[require.resolve(compilerFile)];
+  const { compileSheet } = require(compilerFile);
+  return {
+    plain: compileSheet(plainCss),
+    tailwind: compileSheet(twCss),
+  };
 }
 
 /**
- * Build `override.hbc` for `platform` and `ref` ("WORKTREE" uses local `src/`).
+ * Compile `plain` CSS with NativeWind v4's `react-native-css-interop` compiler.
+ * (NW4 targets Tailwind CSS v3, so Tailwind v4 output is left null.)
+ */
+async function compileNw4Stylesheets(nw4Dir, uniqueClassCount, workDir) {
+  const { plainCss } = await loadRawCss(uniqueClassCount, workDir, {
+    includeTailwind: false,
+  });
+  const cssToRnPath = join(nw4Dir, "dist", "css-to-rn");
+  const { cssToReactNativeRuntime } = require(cssToRnPath);
+  return {
+    plain: cssToReactNativeRuntime(plainCss),
+    tailwind: null,
+  };
+}
+
+/**
+ * Registry of supported device benchmark libraries. Each entry prepares any
+ * target checkout/path, compiles stylesheets, and returns extra Metro env vars.
+ */
+export const LIB_COMPILERS = {
+  nw5: {
+    supportsTailwind: true,
+    async prepare({ ref, uniqueClassCount, targetDir }) {
+      const sha =
+        ref === "WORKTREE"
+          ? "worktree"
+          : execFileSync("git", ["rev-parse", "--short", ref], {
+              cwd: root,
+              encoding: "utf8",
+            }).trim();
+
+      let srcDir;
+      if (ref === "WORKTREE") {
+        srcDir = join(root, "src");
+      } else {
+        const archiveDir = join(targetDir, "archive");
+        mkdirSync(archiveDir, { recursive: true });
+        execFileSync(
+          "sh",
+          ["-c", `git archive ${sha} src | tar -x -C "${archiveDir}"`],
+          { cwd: root },
+        );
+        srcDir = join(archiveDir, "src");
+      }
+
+      process.stderr.write(
+        `[bundle] compiling nw5 plain + tailwind CSS with ${ref} (${sha}) compiler...\n`,
+      );
+      const sheets = await compileNw5Stylesheets(
+        srcDir,
+        uniqueClassCount,
+        targetDir,
+      );
+      return {
+        sha,
+        sheets,
+        metroEnv: { BENCH_SRC_DIR: srcDir },
+      };
+    },
+  },
+
+  nw4: {
+    supportsTailwind: false,
+    async prepare({ uniqueClassCount, targetDir }) {
+      const rawDir = process.env.BENCH_NW4_INTEROP;
+      if (!rawDir) {
+        throw new Error(
+          'BENCH_NW4_INTEROP must be set to an installed copy of react-native-css-interop to bundle --lib nw4',
+        );
+      }
+      const nw4Dir = resolve(rawDir);
+      if (!existsSync(join(nw4Dir, "dist", "css-to-rn", "index.js"))) {
+        throw new Error(
+          `BENCH_NW4_INTEROP="${nw4Dir}" is missing dist/css-to-rn/index.js (build react-native-css-interop first)`,
+        );
+      }
+      let version = "nw4";
+      try {
+        const pkg = JSON.parse(
+          readFileSync(join(nw4Dir, "package.json"), "utf8"),
+        );
+        if (pkg.version) version = `nw4-${pkg.version}`;
+      } catch {
+        // Fallback to "nw4".
+      }
+
+      process.stderr.write(
+        `[bundle] compiling nw4 plain CSS with react-native-css-interop (${nw4Dir})...\n`,
+      );
+      const sheets = await compileNw4Stylesheets(
+        nw4Dir,
+        uniqueClassCount,
+        targetDir,
+      );
+      return {
+        sha: version,
+        sheets,
+        metroEnv: { BENCH_NW4_INTEROP: nw4Dir },
+      };
+    },
+  },
+};
+
+export const AVAILABLE_LIBS = Object.keys(LIB_COMPILERS);
+
+/**
+ * Build `override.hbc` for `platform`, `lib`, and `ref` ("WORKTREE" uses local `src/`).
  */
 export async function buildDeviceBundle({
   platform,
+  lib = "nw5",
   ref = "WORKTREE",
   items = 1000,
   runs = 10,
@@ -151,59 +297,55 @@ export async function buildDeviceBundle({
   if (platform !== "ios" && platform !== "android") {
     throw new Error(`--platform must be "ios" or "android", got "${platform}"`);
   }
+  const compiler = LIB_COMPILERS[lib];
+  if (!compiler) {
+    throw new Error(
+      `Unsupported --lib "${lib}" (available: ${AVAILABLE_LIBS.join(", ")})`,
+    );
+  }
 
-  const sha =
-    ref === "WORKTREE"
-      ? "worktree"
-      : execFileSync("git", ["rev-parse", "--short", ref], {
-          cwd: root,
-          encoding: "utf8",
-        }).trim();
+  const refSlug =
+    lib === "nw5"
+      ? ref === "WORKTREE"
+        ? "worktree"
+        : execFileSync("git", ["rev-parse", "--short", ref], {
+            cwd: root,
+            encoding: "utf8",
+          }).trim()
+      : ref.replace(/[^a-zA-Z0-9._-]/g, "_");
 
   const targetDir =
-    outDir ?? join(here, ".build", "bundles", `${platform}-${sha}`);
+    outDir ?? join(here, ".build", "bundles", `${platform}-${lib}-${refSlug}`);
   rmSync(targetDir, { recursive: true, force: true });
   mkdirSync(targetDir, { recursive: true });
-
-  let srcDir;
-  if (ref === "WORKTREE") {
-    srcDir = join(root, "src");
-  } else {
-    const archiveDir = join(targetDir, "archive");
-    mkdirSync(archiveDir, { recursive: true });
-    execFileSync(
-      "sh",
-      ["-c", `git archive ${sha} src | tar -x -C "${archiveDir}"`],
-      { cwd: root },
-    );
-    srcDir = join(archiveDir, "src");
-  }
 
   const renders = 1 + warmup + runs;
   const uniqueClassCount = items * renders;
 
-  process.stderr.write(
-    `[bundle] compiling plain + tailwind CSS with ${ref} (${sha}) compiler...\n`,
-  );
-  const { plain, tailwind } = await compileStylesheets(
-    srcDir,
+  const { sha, sheets, metroEnv } = await compiler.prepare({
+    platform,
+    ref,
+    items,
+    runs,
+    warmup,
     uniqueClassCount,
     targetDir,
-  );
+  });
 
-  const bundleId = `${sha}-${Date.now().toString(36)}`;
+  const bundleId = `${lib}-${sha}-${Date.now().toString(36)}`;
   const generatedDir = join(appDir, "generated");
   mkdirSync(generatedDir, { recursive: true });
   writeFileSync(
     join(generatedDir, "stylesheets.json"),
     JSON.stringify({
+      lib,
       ref,
       sha,
       bundleId,
       itemsCount: items,
       renders,
-      plain,
-      tailwind,
+      plain: sheets.plain,
+      tailwind: sheets.tailwind,
     }),
   );
 
@@ -217,7 +359,7 @@ export async function buildDeviceBundle({
   }
 
   process.stderr.write(
-    `[bundle] running Metro export:embed (${platform}, release, reset-cache)...\n`,
+    `[bundle] running Metro export:embed (${platform}, lib=${lib}, release, reset-cache)...\n`,
   );
   execFileSync(
     expoBin,
@@ -238,7 +380,8 @@ export async function buildDeviceBundle({
       env: {
         ...process.env,
         NODE_ENV: "production",
-        BENCH_SRC_DIR: srcDir,
+        BENCH_LIB: lib,
+        ...metroEnv,
       },
       stdio: ["ignore", "pipe", "inherit"],
     },
@@ -258,6 +401,7 @@ export async function buildDeviceBundle({
   const md5 = md5File(hbcPath);
   const meta = {
     platform,
+    lib,
     ref,
     sha,
     bundleId,
@@ -271,16 +415,19 @@ export async function buildDeviceBundle({
   };
   writeFileSync(join(targetDir, "meta.json"), JSON.stringify(meta, null, 2));
   process.stderr.write(
-    `[bundle] ready: ${hbcPath} (md5=${md5.slice(0, 12)})\n`,
+    `[bundle] ready: ${hbcPath} (lib=${lib}, md5=${md5.slice(0, 12)})\n`,
   );
   return meta;
 }
 
 // CLI entrypoint
-if (resolve(process.argv[1] ?? "") === resolve(fileURLToPath(import.meta.url))) {
+if (
+  resolve(process.argv[1] ?? "") === resolve(fileURLToPath(import.meta.url))
+) {
   const { values } = parseArgs({
     options: {
       platform: { type: "string" },
+      lib: { type: "string", default: "nw5" },
       ref: { type: "string", default: "WORKTREE" },
       items: { type: "string", default: "1000" },
       runs: { type: "string", default: "10" },
@@ -289,11 +436,14 @@ if (resolve(process.argv[1] ?? "") === resolve(fileURLToPath(import.meta.url))) 
     },
   });
   if (!values.platform) {
-    console.error("usage: bundle.mjs --platform ios|android [--ref <ref>]");
+    console.error(
+      `usage: bundle.mjs --platform ios|android [--lib ${AVAILABLE_LIBS.join("|")}] [--ref <ref>]`,
+    );
     process.exit(2);
   }
   const meta = await buildDeviceBundle({
     platform: values.platform,
+    lib: values.lib,
     ref: values.ref,
     items: Number(values.items),
     runs: Number(values.runs),

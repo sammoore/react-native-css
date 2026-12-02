@@ -9,6 +9,10 @@ const nitroBenchDir = path.resolve(appDir, "../nitro-bench");
 const srcDir = process.env.BENCH_SRC_DIR
   ? path.resolve(process.env.BENCH_SRC_DIR)
   : path.join(repoRoot, "src");
+const benchLib = process.env.BENCH_LIB || "nw5";
+const nw4InteropDir = process.env.BENCH_NW4_INTEROP
+  ? path.resolve(process.env.BENCH_NW4_INTEROP)
+  : null;
 
 const config = getDefaultConfig(appDir);
 
@@ -18,6 +22,7 @@ config.watchFolders = Array.from(
     benchDir,
     nitroBenchDir,
     srcDir,
+    ...(nw4InteropDir ? [nw4InteropDir] : []),
   ]),
 );
 
@@ -34,9 +39,22 @@ const placeholderSheetPath = path.join(
 );
 
 const stubReanimatedPath = path.join(appDir, "src", "stub-empty.js");
+const libAdapterPath = path.join(appDir, "src", "libs", `${benchLib}.tsx`);
 
 const originalResolveRequest = config.resolver.resolveRequest;
 config.resolver.resolveRequest = (context, moduleName, platform) => {
+  if (moduleName === "virtual:bench-library") {
+    if (!fs.existsSync(libAdapterPath)) {
+      throw new Error(
+        `Unknown BENCH_LIB="${benchLib}" (expected ${libAdapterPath})`,
+      );
+    }
+    return {
+      filePath: libAdapterPath,
+      type: "sourceFile",
+    };
+  }
+
   if (moduleName === "virtual:bench-stylesheets") {
     return {
       filePath: fs.existsSync(generatedSheetPath)
@@ -78,6 +96,26 @@ config.resolver.resolveRequest = (context, moduleName, platform) => {
     );
   }
 
+  // Redirect react-native-css-interop[/sub] when benchmarking NW4.
+  if (
+    nw4InteropDir &&
+    (moduleName === "react-native-css-interop" ||
+      moduleName.startsWith("react-native-css-interop/"))
+  ) {
+    const sub =
+      moduleName === "react-native-css-interop"
+        ? "./dist/index"
+        : `./${moduleName.slice("react-native-css-interop/".length)}`;
+    return context.resolveRequest(
+      {
+        ...context,
+        originModulePath: path.join(nw4InteropDir, "package.json"),
+      },
+      sub,
+      platform,
+    );
+  }
+
   // Metro override guard (empty module in bundled apps).
   if (moduleName.endsWith("react-native-css-metro-override")) {
     return {
@@ -86,10 +124,11 @@ config.resolver.resolveRequest = (context, moduleName, platform) => {
     };
   }
 
-  // Animated styles aren't exercised by the suite; stub optional peer deps.
+  // Animated / safe-area styles aren't exercised by the suite; stub optional peer deps.
   if (
     moduleName === "react-native-reanimated" ||
-    moduleName === "react-native-worklets"
+    moduleName === "react-native-worklets" ||
+    moduleName === "react-native-safe-area-context"
   ) {
     return { filePath: stubReanimatedPath, type: "sourceFile" };
   }
