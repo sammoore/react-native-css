@@ -367,9 +367,20 @@ export function buildIosApp({
       join(iosDir, ".xcode.env.local"),
       `export NODE_BINARY="${process.execPath}"\n`,
     );
-    // Remove unintegrated Podfile so RN 0.88 SwiftPM runs cleanly without requiring CocoaPods.
+    // Remove unintegrated Podfile & template CocoaPods [CP] script phases so
+    // RN 0.88 SwiftPM runs cleanly without requiring CocoaPods.
     rmSync(join(iosDir, "Podfile"), { force: true });
     rmSync(join(iosDir, "Podfile.properties.json"), { force: true });
+    const pbxPath = join(iosDir, "RNCssBench.xcodeproj", "project.pbxproj");
+    if (existsSync(pbxPath)) {
+      const pbx = readFileSync(pbxPath, "utf8")
+        .replace(/^\s*[0-9A-F]{24}\s*\/\*\s*\[CP\][^*]*\*\/,\n/gm, "")
+        .replace(
+          /^\s*[0-9A-F]{24}\s*\/\*\s*\[CP\][^*]*\*\/\s*=\s*\{[\s\S]*?\n\t\t\};\n/gm,
+          "",
+        );
+      writeFileSync(pbxPath, pbx);
+    }
     // Nitro V1 on RN 0.88 uses SwiftPM via React Native's setup-apple-spm.js.
     process.stderr.write("[build] configuring RN 0.88 SwiftPM for Nitro V1...\n");
     run(
