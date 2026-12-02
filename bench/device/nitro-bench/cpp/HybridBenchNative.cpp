@@ -2,6 +2,7 @@
 #include "BenchNativePlatform.hpp"
 
 #include <NitroModules/HybridClass.hpp>
+#include <jsi/instrumentation.h>
 #include <atomic>
 #include <chrono>
 #include <fstream>

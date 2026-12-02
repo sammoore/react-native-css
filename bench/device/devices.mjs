@@ -399,7 +399,7 @@ export function buildIosApp({
   }
 
   const dd = join(BUILD_DIR, "ios", `derived-${sdk}`);
-  rmSync(dd, { recursive: true, force: true });
+  if (rebuild) rmSync(dd, { recursive: true, force: true });
 
   // SwiftPM-injected projects build directly from the .xcodeproj (not CocoaPods .xcworkspace).
   const usesSpm = existsSync(join(iosDir, ".spm-injected.json"));
