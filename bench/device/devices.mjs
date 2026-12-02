@@ -563,7 +563,9 @@ export function launchIos(
 ) {
   if (simulator) {
     try {
-      run("xcrun", ["simctl", "terminate", udid, pkg]);
+      run("xcrun", ["simctl", "terminate", udid, pkg], {
+        stdio: ["ignore", "pipe", "pipe"],
+      });
     } catch {
       // Not running.
     }

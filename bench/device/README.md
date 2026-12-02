@@ -42,8 +42,8 @@ bun install   # or npm install
 
 - **iOS physical device:** Set `BENCH_IOS_TEAM_ID=<your Apple Team ID>` (and
   ensure the device is paired & unlocked in Xcode). Nitro V1 builds via RN 0.88
-  SwiftPM (`npx react-native spm add --deintegrate`, handled automatically by
-  `devices.mjs` on first build).
+  SwiftPM (`setup-apple-spm.js`, no CocoaPods required — handled automatically
+  by `devices.mjs` on first build).
 - **Android physical device:** Enable USB debugging and connect over USB.
 
 ## Running
