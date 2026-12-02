@@ -119,7 +119,12 @@ export async function runDeviceBench(opts) {
       const apk = buildAndroidApk({ rebuild });
       installAndroidApk(device.id, apk, DEFAULT_BUNDLE_ID);
     } else {
-      const app = buildIosApp({ rebuild, teamId, simulator: isSim });
+      const app = buildIosApp({
+        rebuild,
+        teamId,
+        simulator: isSim,
+        destinationId: isSim ? device.id : null,
+      });
       installIosApp(device.id, app, { simulator: isSim });
     }
   }

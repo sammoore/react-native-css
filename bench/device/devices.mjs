@@ -349,6 +349,7 @@ export function buildIosApp({
   rebuild = false,
   teamId = process.env.BENCH_IOS_TEAM_ID,
   simulator = false,
+  destinationId = null,
 } = {}) {
   const sdk = simulator ? "iphonesimulator" : "iphoneos";
   const outApp = join(BUILD_DIR, "ios", sdk, "RNCssBench.app");
@@ -420,7 +421,9 @@ export function buildIosApp({
       : ["-project", "RNCssBench.xcodeproj"];
 
   const dest = simulator
-    ? "generic/platform=iOS Simulator"
+    ? destinationId
+      ? `id=${destinationId}`
+      : "generic/platform=iOS Simulator"
     : "generic/platform=iOS";
 
   const xcodeArgs = [
@@ -429,8 +432,6 @@ export function buildIosApp({
     "RNCssBench",
     "-configuration",
     "Release",
-    "-sdk",
-    sdk,
     "-destination",
     dest,
     "-derivedDataPath",
