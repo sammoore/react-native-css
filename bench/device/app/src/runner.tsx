@@ -547,20 +547,22 @@ async function runAllScenarios(
           maybeGc();
           const t0 = BenchNative.getMonotonicMs();
           let tCommit: number;
+          let tIdle: number;
 
           if (
             def.mechanism === "root-media" ||
             def.mechanism === "dark-utilities"
           ) {
             await applyAppearanceColorScheme(current);
-            // Wait one frame for React's observable-driven re-renders to commit.
+            // Match the 2-frame paint window used by provider-driven updates.
             await nextFrame();
             tCommit = BenchNative.getMonotonicMs();
+            await nextFrame();
+            tIdle = BenchNative.getMonotonicMs();
           } else {
             tCommit = await bridge.render(renderRoot(current));
+            tIdle = await waitForPaint();
           }
-
-          const tIdle = await waitForPaint();
 
           if (!checkedDark && current === "dark") {
             checkedDark = true;
