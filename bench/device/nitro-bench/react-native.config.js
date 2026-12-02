@@ -3,7 +3,7 @@ module.exports = {
     platforms: {
       ios: {},
       android: {
-        packageImportPath: "import com.rncss.benchnative.BenchNativePackage",
+        packageImportPath: "import com.rncss.benchnative.BenchNativePackage;",
         packageInstance: "new BenchNativePackage()",
       },
     },

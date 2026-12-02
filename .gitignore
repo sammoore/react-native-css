@@ -78,6 +78,7 @@ android/keystores/debug.keystore
 # Expo Prebuild
 ios
 android
+!bench/device/nitro-bench/android
 
 # React Native Nitro Modules
 nitrogen/

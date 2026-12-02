@@ -367,6 +367,9 @@ export function buildIosApp({
       join(iosDir, ".xcode.env.local"),
       `export NODE_BINARY="${process.execPath}"\n`,
     );
+    // Remove unintegrated Podfile so RN 0.88 SwiftPM runs cleanly without requiring CocoaPods.
+    rmSync(join(iosDir, "Podfile"), { force: true });
+    rmSync(join(iosDir, "Podfile.properties.json"), { force: true });
     // Nitro V1 on RN 0.88 uses SwiftPM via React Native's setup-apple-spm.js.
     process.stderr.write("[build] configuring RN 0.88 SwiftPM for Nitro V1...\n");
     run(
@@ -380,7 +383,16 @@ export function buildIosApp({
           "setup-apple-spm.js",
         ),
         "add",
-        "--deintegrate",
+        "--config-command",
+        JSON.stringify([
+          "npx",
+          "--no-install",
+          "expo-modules-autolinking",
+          "react-native-config",
+          "--json",
+          "--platform",
+          "ios",
+        ]),
       ],
       { cwd: APP_DIR, stdio: ["ignore", "inherit", "inherit"] },
     );
