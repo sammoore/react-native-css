@@ -168,7 +168,10 @@ export function BenchRunner({
   config: BenchRunConfig;
   onProgress: (progress: BenchRunProgress) => void;
 }) {
-  const [tree, setTree] = useState<ReactElement | null>(null);
+  const [renderSlot, setRenderSlot] = useState<{
+    id: number;
+    el: ReactElement | null;
+  }>({ id: 0, el: null });
   const commitResolverRef = useRef<((ts: number) => void) | null>(null);
   const item0StyleRef = useRef<Record<string, any> | undefined>(undefined);
   const startedRef = useRef(false);
@@ -189,7 +192,9 @@ export function BenchRunner({
       render: (el) =>
         new Promise<number>((resolve) => {
           commitResolverRef.current = resolve;
-          setTree(el);
+          // Wrap in a fresh object so consecutive render(null) calls never hit
+          // React's Object.is state bailout and always trigger useLayoutEffect.
+          setRenderSlot((prev) => ({ id: prev.id + 1, el }));
         }),
       lastItem0Style: () => item0StyleRef.current,
       clearItem0Style: () => {
@@ -202,7 +207,7 @@ export function BenchRunner({
 
   return (
     <RNView style={styles.stage} pointerEvents="none">
-      {tree}
+      {renderSlot.el}
     </RNView>
   );
 }
@@ -339,6 +344,7 @@ async function runAllScenarios(
     runs: config.runs,
     warmup: config.warmup,
     round: config.round,
+    runId: config.runId,
     ref: compiledSheets.ref ?? "unknown",
     bundleId: compiledSheets.bundleId ?? "unknown",
     thermalStart: BenchNative.getThermalState(),

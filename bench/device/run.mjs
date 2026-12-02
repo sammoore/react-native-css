@@ -203,6 +203,7 @@ export async function runDeviceBench(opts) {
 
   let payload = null;
   let launchInfo = {};
+  const runId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
   try {
     const query = new URLSearchParams({
       host: hostIp,
@@ -215,6 +216,7 @@ export async function runDeviceBench(opts) {
       filter,
       gc: gc ? "1" : "0",
       round: String(round),
+      runId,
     }).toString();
 
     if (platform === "android") {
@@ -239,7 +241,7 @@ export async function runDeviceBench(opts) {
           : pullIosFallback(device.id, DEFAULT_BUNDLE_ID, { simulator: isSim });
       if (fallbackRaw) {
         const parsed = parseJsonlFallback(fallbackRaw);
-        if (parsed.complete) {
+        if (parsed.complete && parsed.header?.runId === runId) {
           payload = {
             header: parsed.header,
             results: parsed.results,

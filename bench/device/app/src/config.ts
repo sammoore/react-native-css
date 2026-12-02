@@ -13,6 +13,8 @@ export interface BenchRunConfig {
   collectorUrl: string | null;
   /** Optional round label echoed back to the host. */
   round: number;
+  /** Unique per-launch identifier echoed in header to reject stale fallback files. */
+  runId: string;
   /** When true, exit/finish after first mount (cold-launch discard pass). */
   coldOnly: boolean;
 }
@@ -28,6 +30,7 @@ const DEFAULTS: BenchRunConfig = {
   delayMs: 50,
   collectorUrl: null,
   round: 0,
+  runId: "",
   coldOnly: false,
 };
 
@@ -86,6 +89,7 @@ function applyParams(
     const n = Number(params.round);
     if (!Number.isNaN(n)) next.round = n;
   }
+  if (params.runId !== undefined) next.runId = params.runId;
   if (params.coldOnly !== undefined) {
     next.coldOnly = params.coldOnly === "1" || params.coldOnly === "true";
   }
