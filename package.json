@@ -310,7 +310,7 @@
   },
   "peerDependencies": {
     "@expo/metro-config": ">=54",
-    "@nitro-native-controls/pressable": "*",
+    "@nitro-ui-native-components/pressable": "*",
     "lightningcss": ">=1.27.0",
     "nitro-ui-renderer": ">=0.3.0",
     "react": ">=19",
@@ -322,7 +322,7 @@
     "@eslint/js": "^10.0.1",
     "@expo/metro-config": "57.0.12",
     "@ianvs/prettier-plugin-sort-imports": "^4.4.2",
-    "@nitro-native-controls/pressable": "link:../../nitro-ui-native-components/react-native-nitro-ui/packages/nitro-native-controls-pressable",
+    "@nitro-ui-native-components/pressable": "link:../../nitro-ui-native-components/pressable",
     "@react-native/jest-preset": "0.86.3",
     "@react-native/metro-config": "0.86.3",
     "@release-it/conventional-changelog": "10.0.1",
@@ -431,7 +431,7 @@
     ]
   },
   "peerDependenciesMeta": {
-    "@nitro-native-controls/pressable": {
+    "@nitro-ui-native-components/pressable": {
       "optional": true
     },
     "nitro-ui-renderer": {

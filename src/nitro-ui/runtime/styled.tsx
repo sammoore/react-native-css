@@ -13,7 +13,7 @@
  * `pressable` is what a component becomes once it has press handlers: react-native-css adds
  * `onPress`, `onPressIn` and `onPressOut` for `active:`, and on React Native a `View` with them
  * renders a `Pressable`. NitroUI's `View` has no press events, so the className-aware `View` names
- * @nitro-native-controls/pressable's `Pressable` here.
+ * @nitro-ui-native-components/pressable's `Pressable` here.
  */
 import {
   createElement,
