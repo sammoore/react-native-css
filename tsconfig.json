@@ -14,6 +14,9 @@
       ],
     },
     "allowJs": true,
+    // @nitro-native-controls/pressable is linked from nitro-ui-native-components, which installs
+    // nothing for it: its imports resolve through the link, from here.
+    "preserveSymlinks": true,
     "allowUnreachableCode": false,
     "allowUnusedLabels": false,
     "esModuleInterop": true,

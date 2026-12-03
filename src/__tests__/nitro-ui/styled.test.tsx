@@ -1,4 +1,4 @@
-import { render } from "@testing-library/react-native";
+import { act, render } from "@testing-library/react-native";
 import { registerCSS } from "react-native-css/jest";
 import { styled } from "react-native-css/nitro-ui/runtime";
 
@@ -81,4 +81,33 @@ test("display: none hides the view", () => {
   render(<View className="gone" />);
 
   expect(received.hidden).toBe(true);
+});
+
+// Stands in for the Pressable a View becomes: records its props, and lets a test press it.
+let pressed: Record<string, unknown> = {};
+function PressProbe(props: Record<string, unknown>) {
+  pressed = props;
+  return null;
+}
+const PressableView = styled(Probe, undefined, { pressable: PressProbe });
+
+test("a view renders its pressable once it has press handlers", () => {
+  pressed = {};
+  render(<PressableView onPress={() => undefined} />);
+
+  expect(pressed.onPress).toBeInstanceOf(Function);
+  expect(received).toStrictEqual({});
+});
+
+test("active: makes a view pressable, and applies while pressed", () => {
+  registerCSS(`.box { opacity: 1; } .box:active { opacity: 0.5; }`);
+  pressed = {};
+  const view = render(<PressableView className="box" />);
+
+  expect(pressed.style).toStrictEqual({ opacity: 1 });
+  act(() => {
+    (pressed.onPressIn as (event: unknown) => void)({});
+  });
+  view.rerender(<PressableView className="box" />);
+  expect(pressed.style).toStrictEqual({ opacity: 0.5 });
 });

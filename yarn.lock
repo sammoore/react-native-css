@@ -4029,6 +4029,12 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@nitro-native-controls/pressable@link:../../nitro-ui-native-components/react-native-nitro-ui/packages/nitro-native-controls-pressable::locator=react-native-css%40workspace%3A.":
+  version: 0.0.0-use.local
+  resolution: "@nitro-native-controls/pressable@link:../../nitro-ui-native-components/react-native-nitro-ui/packages/nitro-native-controls-pressable::locator=react-native-css%40workspace%3A."
+  languageName: node
+  linkType: soft
+
 "@nodelib/fs.scandir@npm:2.1.5":
   version: 2.1.5
   resolution: "@nodelib/fs.scandir@npm:2.1.5"
@@ -12214,6 +12220,7 @@ __metadata:
     "@eslint/js": "npm:^10.0.1"
     "@expo/metro-config": "npm:57.0.12"
     "@ianvs/prettier-plugin-sort-imports": "npm:^4.4.2"
+    "@nitro-native-controls/pressable": "link:../../nitro-ui-native-components/react-native-nitro-ui/packages/nitro-native-controls-pressable"
     "@react-native/jest-preset": "npm:0.86.3"
     "@react-native/metro-config": "npm:0.86.3"
     "@release-it/conventional-changelog": "npm:10.0.1"
@@ -12242,6 +12249,7 @@ __metadata:
     lefthook: "npm:^2.1.5"
     lightningcss: "npm:^1.30.1"
     metro-runtime: "npm:^0.84.2"
+    nitro-ui-core: "npm:0.3.0"
     nitro-ui-renderer: "npm:0.3.0"
     prettier: "npm:^3.6.2"
     react: "npm:19.2.3"
@@ -12259,9 +12267,16 @@ __metadata:
     typescript-eslint: "npm:^8.40.0"
   peerDependencies:
     "@expo/metro-config": ">=54"
+    "@nitro-native-controls/pressable": "*"
     lightningcss: ">=1.27.0"
+    nitro-ui-renderer: ">=0.3.0"
     react: ">=19"
     react-native: ">=0.81"
+  peerDependenciesMeta:
+    "@nitro-native-controls/pressable":
+      optional: true
+    nitro-ui-renderer:
+      optional: true
   languageName: unknown
   linkType: soft
 

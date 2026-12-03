@@ -184,6 +184,17 @@
         "default": "./dist/commonjs/nitro-ui/renderer.js"
       }
     },
+    "./nitro-ui/pressable": {
+      "source": "./src/nitro-ui/pressable.ts",
+      "import": {
+        "types": "./dist/typescript/module/src/nitro-ui/pressable.d.ts",
+        "default": "./dist/module/nitro-ui/pressable.js"
+      },
+      "require": {
+        "types": "./dist/typescript/commonjs/src/nitro-ui/pressable.d.ts",
+        "default": "./dist/commonjs/nitro-ui/pressable.js"
+      }
+    },
     "./nitro-ui/components": {
       "source": "./src/nitro-ui/components/index.ts",
       "import": {
@@ -299,10 +310,11 @@
   },
   "peerDependencies": {
     "@expo/metro-config": ">=54",
+    "@nitro-native-controls/pressable": "*",
     "lightningcss": ">=1.27.0",
+    "nitro-ui-renderer": ">=0.3.0",
     "react": ">=19",
-    "react-native": ">=0.81",
-    "nitro-ui-renderer": ">=0.3.0"
+    "react-native": ">=0.81"
   },
   "devDependencies": {
     "@babel/core": "^7.29.0",
@@ -310,6 +322,7 @@
     "@eslint/js": "^10.0.1",
     "@expo/metro-config": "57.0.12",
     "@ianvs/prettier-plugin-sort-imports": "^4.4.2",
+    "@nitro-native-controls/pressable": "link:../../nitro-ui-native-components/react-native-nitro-ui/packages/nitro-native-controls-pressable",
     "@react-native/jest-preset": "0.86.3",
     "@react-native/metro-config": "0.86.3",
     "@release-it/conventional-changelog": "10.0.1",
@@ -333,6 +346,7 @@
     "lefthook": "^2.1.5",
     "lightningcss": "^1.30.1",
     "metro-runtime": "^0.84.2",
+    "nitro-ui-core": "0.3.0",
     "nitro-ui-renderer": "0.3.0",
     "prettier": "^3.6.2",
     "react": "19.2.3",
@@ -417,6 +431,9 @@
     ]
   },
   "peerDependenciesMeta": {
+    "@nitro-native-controls/pressable": {
+      "optional": true
+    },
     "nitro-ui-renderer": {
       "optional": true
     }

@@ -9,6 +9,11 @@
  * The component's `kind` says which props the split fills besides `layout` and `style`: `text`
  * also sets color, fontSize, fontWeight, lineHeight, letterSpacing and textAlign; `image` also
  * sets resizeMode and the style's tintColor.
+ *
+ * `pressable` is what a component becomes once it has press handlers: react-native-css adds
+ * `onPress`, `onPressIn` and `onPressOut` for `active:`, and on React Native a `View` with them
+ * renders a `Pressable`. NitroUI's `View` has no press events, so the className-aware `View` names
+ * @nitro-native-controls/pressable's `Pressable` here.
  */
 import {
   createElement,
@@ -33,7 +38,12 @@ export type NitroComponentKind = "view" | "text" | "image";
 export interface NitroStyledOptions {
   /** Which NitroUI props the resolved style fills. Defaults to `view`. */
   kind?: NitroComponentKind | undefined;
+  /** The component to render instead when the props include press handlers. */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- a component of any props
+  pressable?: ComponentType<any> | undefined;
 }
+
+const PRESS_HANDLERS = ["onPress", "onPressIn", "onPressOut", "onLongPress"];
 
 /** The prop the resolved React Native style reaches the adapter through. */
 const CSS_STYLE = "nitroCssStyle";
@@ -124,9 +134,17 @@ function nitroProps(
   return next;
 }
 
-function createAdapter(base: AnyComponent, kind: NitroComponentKind) {
+function createAdapter(
+  base: AnyComponent,
+  kind: NitroComponentKind,
+  pressable: AnyComponent | undefined,
+) {
   function NitroCss(props: AnyProps) {
     const { [CSS_STYLE]: css, ref, ...rest } = props;
+    const target =
+      pressable && PRESS_HANDLERS.some((name) => rest[name] != null)
+        ? pressable
+        : base;
     const split = useMemo(
       () => splitStyle(css as Parameters<typeof splitStyle>[0]),
       [css],
@@ -149,7 +167,7 @@ function createAdapter(base: AnyComponent, kind: NitroComponentKind) {
       node.current?.setHidden?.(split.hidden);
     }, [split.hidden]);
 
-    return createElement(base, {
+    return createElement(target, {
       ...nitroProps(split, rest, kind),
       ref: setRef,
     });
@@ -158,18 +176,36 @@ function createAdapter(base: AnyComponent, kind: NitroComponentKind) {
   return NitroCss;
 }
 
-const adapters = new WeakMap<
-  AnyComponent,
-  Partial<Record<NitroComponentKind, AnyComponent>>
->();
+// One adapter per component, kind and pressable, so a component keeps its identity across renders
+const adapters = new WeakMap<AnyComponent, Map<string, AnyComponent>>();
+const pressableIds = new WeakMap<AnyComponent, number>();
+let nextPressableId = 1;
 
-function adapterFor(base: AnyComponent, kind: NitroComponentKind) {
-  let byKind = adapters.get(base);
-  if (!byKind) {
-    byKind = {};
-    adapters.set(base, byKind);
+function pressableId(pressable: AnyComponent | undefined): number {
+  if (!pressable) return 0;
+  let id = pressableIds.get(pressable);
+  if (id === undefined) {
+    id = nextPressableId++;
+    pressableIds.set(pressable, id);
   }
-  return (byKind[kind] ??= createAdapter(base, kind));
+  return id;
+}
+
+function adapterFor(base: AnyComponent, options: NitroStyledOptions = {}) {
+  const kind = options.kind ?? "view";
+  const pressable = options.pressable;
+  let byOptions = adapters.get(base);
+  if (!byOptions) {
+    byOptions = new Map();
+    adapters.set(base, byOptions);
+  }
+  const key = `${kind}:${pressableId(pressable)}`;
+  let adapter = byOptions.get(key);
+  if (!adapter) {
+    adapter = createAdapter(base, kind, pressable);
+    byOptions.set(key, adapter);
+  }
+  return adapter;
 }
 
 /** react-native-css's configs, with the `style` target routed to the adapter. */
@@ -194,11 +230,7 @@ export function useCssElement(
   options?: NitroStyledOptions,
 ) {
   const configs = useMemo(() => nitroConfigs(mapping), [mapping]);
-  return useNativeCss(
-    adapterFor(component, options?.kind ?? "view"),
-    props,
-    configs,
-  );
+  return useNativeCss(adapterFor(component, options), props, configs);
 }
 
 /**
@@ -210,7 +242,7 @@ export function styled<P extends object>(
   mapping: AnyMapping = defaultMapping,
   options?: NitroStyledOptions,
 ): ComponentType<P & { className?: string | undefined }> {
-  const adapter = adapterFor(component, options?.kind ?? "view");
+  const adapter = adapterFor(component, options);
   const configs = nitroConfigs(mapping);
   function Styled(props: P & { className?: string | undefined }) {
     return useNativeCss(adapter, props as Record<string, unknown>, configs);
