@@ -21,9 +21,11 @@ export function reportCompilerWarnings(
     filename: string;
     projectRoot: string;
     level?: WarningLevel | undefined;
+    /** Where the reader sets the level, named in the summary. Defaults to Metro's option. */
+    option?: string | undefined;
   },
 ): void {
-  const { filename, projectRoot, level = "summary" } = options;
+  const { filename, projectRoot, level = "summary", option } = options;
 
   if (level === "none") {
     return;
@@ -32,6 +34,7 @@ export function reportCompilerWarnings(
   const message = formatCompilerWarnings(warnings, {
     displayPath: toDisplayPath(filename, projectRoot),
     verbose: level === "verbose",
+    option,
   });
 
   if (message === undefined) {
@@ -51,9 +54,17 @@ export function reportCompilerWarnings(
 // Plain text: Metro's transform workers write to a pipe, where colour would never render
 export function formatCompilerWarnings(
   warnings: CompilerWarnings,
-  options: { displayPath: string; verbose?: boolean | undefined },
+  options: {
+    displayPath: string;
+    verbose?: boolean | undefined;
+    option?: string | undefined;
+  },
 ): string | undefined {
-  const { displayPath, verbose = false } = options;
+  const {
+    displayPath,
+    verbose = false,
+    option = "reactNativeCSS.warnings",
+  } = options;
 
   const droppedCount =
     (warnings.properties?.length ?? 0) +
@@ -117,7 +128,7 @@ export function formatCompilerWarnings(
     0
   ) {
     lines.push(
-      `  Set reactNativeCSS.warnings to "verbose" for the full list, or "none" to silence this.`,
+      `  Set ${option} to "verbose" for the full list, or "none" to silence this.`,
     );
   }
 

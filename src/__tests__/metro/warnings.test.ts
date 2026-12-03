@@ -395,3 +395,15 @@ describe("reportCompilerWarnings", () => {
     expect(reported()[0]).toContain(`react-native-css: ${filename} -`);
   });
 });
+
+test("the summary names the option the caller gives", () => {
+  const message = formatCompilerWarnings(
+    // More than the summary lists, so it points at the option
+    { properties: Array.from({ length: 12 }, (_, i) => `property-${i}`) },
+    { displayPath: "global.css", option: "the warnings option" },
+  );
+
+  expect(message).toContain(
+    `  Set the warnings option to "verbose" for the full list, or "none" to silence this.`,
+  );
+});

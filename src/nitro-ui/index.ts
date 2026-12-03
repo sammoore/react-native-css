@@ -177,6 +177,7 @@ export function withNitroUICSS(
         filename: id,
         projectRoot: context.root,
         level: warnings,
+        option: `the "warnings" option of react-native-css/nitro-ui (app.json)`,
       });
       const code = getNativeInjectionCode(
         [],
