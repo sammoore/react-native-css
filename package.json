@@ -140,6 +140,17 @@
         "default": "./dist/commonjs/native-internal/index.js"
       }
     },
+    "./nitro-ui": {
+      "source": "./src/nitro-ui/index.ts",
+      "import": {
+        "types": "./dist/typescript/module/src/nitro-ui/index.d.ts",
+        "default": "./node/nitro-ui.mjs"
+      },
+      "require": {
+        "types": "./dist/typescript/commonjs/src/nitro-ui/index.d.ts",
+        "default": "./dist/commonjs/nitro-ui/index.js"
+      }
+    },
     "./package.json": "./package.json",
     "./types": {
       "types": "./types.d.ts"
