@@ -7,6 +7,7 @@ import type {
   ComponentType,
   ForwardRefExoticComponent,
   FunctionComponent,
+  PropsWithChildren,
   ReactElement,
 } from "react";
 import type {
@@ -153,6 +154,47 @@ export type CustomPropertyValue =
   | number
   | undefined
   | (string | number)[];
+
+/******************************    Runtime API    *****************************/
+
+/**
+ * The API both platforms export, with one type for each export.
+ *
+ * TypeScript resolves the root entry to web's declarations (bundlers pick the
+ * native file only at build time), so every app type-checks its native calls
+ * against web's types. Typing both platforms with this contract keeps the two
+ * the same, so the root entry's types hold on every platform.
+ */
+export interface RuntimeApi {
+  styled: Styled;
+  useCssElement: <
+    const C extends ReactComponent,
+    // Native's signature took the mapping's type too; keeping it lets a call
+    // that passes two type arguments still compile
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-parameters
+    const M extends StyledConfiguration<C> = StyledConfiguration<C>,
+  >(
+    component: C,
+    incomingProps: Props,
+    mapping: M,
+  ) => ReactElement<any>;
+  colorScheme: ColorScheme;
+  VariableContextProvider: (
+    props: PropsWithChildren<{
+      value: Record<`--${string}`, CustomPropertyValue>;
+    }>,
+  ) => ReactElement;
+  /**
+   * The variable's value for this element, or undefined where it has none.
+   * Native only: on web the browser resolves variables, and this throws
+   */
+  useNativeVariable: (name: string) => unknown;
+  /**
+   * The variable's value for this element, or undefined where it has none.
+   * Native only: on web the browser resolves variables, and this throws
+   */
+  useUnstableNativeVariable: (name: string) => unknown;
+}
 
 /*********************************    Misc    *********************************/
 

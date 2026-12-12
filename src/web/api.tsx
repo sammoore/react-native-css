@@ -16,6 +16,7 @@ import type {
 import type {
   CustomPropertyValue,
   ReactComponent,
+  RuntimeApi,
   Styled,
 } from "../runtime.types";
 import { assignStyle } from "./assign-style";
@@ -34,10 +35,10 @@ export const styled: Styled = (
   };
 };
 
-export const useCssElement = <C extends ReactComponent>(
-  component: C,
-  incomingProps: Props,
-  mapping: StyledConfiguration<C>,
+export const useCssElement: RuntimeApi["useCssElement"] = (
+  component,
+  incomingProps,
+  mapping,
 ) => {
   let props = { ...incomingProps };
 
@@ -118,10 +119,11 @@ export function VariableContextProvider(
   return <div style={style}>{props.children}</div>;
 }
 
-export const useNativeVariable = (_name: string): never => {
+export const useNativeVariable: RuntimeApi["useNativeVariable"] = (_name) => {
   throw new Error("useNativeVariable is not supported in web");
 };
 
-export const useUnstableNativeVariable = (_name: string): never => {
-  throw new Error("useUnstableNativeVariable is not supported in web");
-};
+export const useUnstableNativeVariable: RuntimeApi["useUnstableNativeVariable"] =
+  (_name) => {
+    throw new Error("useUnstableNativeVariable is not supported in web");
+  };

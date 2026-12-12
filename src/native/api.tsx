@@ -8,8 +8,8 @@ import { commaListItems } from "react-native-css/utilities";
 import type {
   ColorScheme,
   CustomPropertyValue,
-  Props,
   ReactComponent,
+  RuntimeApi,
   Styled,
   StyledConfiguration,
   StyledOptions,
@@ -82,13 +82,10 @@ export const colorScheme: ColorScheme = {
 
 export const useUnstableNativeVariable = useNativeVariable;
 
-export const useCssElement = <
-  const C extends ReactComponent<any>,
-  const M extends StyledConfiguration<C>,
->(
-  component: C,
-  incomingProps: Props,
-  mapping: M,
+export const useCssElement: RuntimeApi["useCssElement"] = (
+  component,
+  incomingProps,
+  mapping,
 ) => {
   return useNativeCss(component, incomingProps, mappingToConfig(mapping));
 };
