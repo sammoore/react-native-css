@@ -34,4 +34,13 @@ type DivergentParameters = {
 export type Parity = [
   Expect<Equal<[SharedFunction] extends [never] ? false : true, true>>,
   Expect<Equal<keyof DivergentParameters, never>>,
+  // The variable hooks' results too: through the root entry, a caller reads
+  // the value with web's return type
+  Expect<Equal<WebApi["useNativeVariable"], NativeApi["useNativeVariable"]>>,
+  Expect<
+    Equal<
+      WebApi["useUnstableNativeVariable"],
+      NativeApi["useUnstableNativeVariable"]
+    >
+  >,
 ];

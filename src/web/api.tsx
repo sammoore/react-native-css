@@ -118,10 +118,10 @@ export function VariableContextProvider(
   return <div style={style}>{props.children}</div>;
 }
 
-export const useNativeVariable = (_name: string): never => {
+export const useNativeVariable = (_name: string): unknown => {
   throw new Error("useNativeVariable is not supported in web");
 };
 
-export const useUnstableNativeVariable = (_name: string): never => {
+export const useUnstableNativeVariable = (_name: string): unknown => {
   throw new Error("useUnstableNativeVariable is not supported in web");
 };
