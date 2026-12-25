@@ -2,6 +2,7 @@ import { Animated, StyleSheet } from "react-native";
 
 import { render, screen } from "@testing-library/react-native";
 import { styled, vars } from "react-native-css";
+import { compile } from "react-native-css/compiler";
 import { View } from "react-native-css/components/View";
 import { registerCSS, testID } from "react-native-css/jest";
 
@@ -666,4 +667,40 @@ test("clamp with mixed units", () => {
   expect(component.props.style).toStrictEqual({
     width: 14,
   });
+});
+
+// lightningcss can't fold these, as only the runtime knows an em or a vw (7.5px here)
+test.each([
+  ["calc(1em + 4px)", 24],
+  ["calc(1em - 4px)", 16],
+  ["calc(100vw - 4rem)", 694],
+  ["calc(-1 * (1em + 2px))", -22],
+  ["max(12px, calc(1em + 1px))", 21],
+  ["min(1em, 5px)", 5],
+  ["clamp(8px, 2vw, 14px)", 14],
+])("width: %s", (value, width) => {
+  registerCSS(`.my-class { width: ${value}; font-size: 20px; }`);
+
+  render(<View testID={testID} className="my-class" />);
+
+  expect(screen.getByTestId(testID).props.style).toStrictEqual({
+    fontSize: 20,
+    width,
+  });
+});
+
+// React Native has no ch, and can't add a length to a percentage
+test.each([
+  "calc(100% - 10px)",
+  "calc(100% - 1em)",
+  "min(100%, 20px)",
+  "min(10ch, 20px)",
+  "calc(10ch + 1px)",
+])("%s is ignored, with a warning", (value) => {
+  const compiled = compile(
+    `.my-class { width: ${value}; translate: ${value} 0px; }`,
+  );
+
+  expect(compiled.stylesheet()).toStrictEqual({});
+  expect(compiled.warnings().values?.width).toContain("calc()");
 });

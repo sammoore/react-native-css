@@ -1795,7 +1795,11 @@ export function parseLength(
   } else {
     switch (length.type) {
       case "calc": {
-        return evaluateCalc(length.value, builder);
+        const value = evaluateCalc(length.value, builder);
+        if (value === undefined) {
+          builder.addWarning("value", "calc()");
+        }
+        return value;
       }
       case "number": {
         return round(length.value);
@@ -1829,8 +1833,11 @@ function evaluateCalc(
   switch (calc.type) {
     case "number":
       return round(calc.value);
-    case "value":
-      return parseLength(calc.value, builder);
+    case "value": {
+      const value = parseLength(calc.value, builder);
+      // React Native cannot mix percentage and length
+      return typeof value === "string" ? undefined : value;
+    }
     case "sum": {
       const values: StyleDescriptor[] = [
         evaluateCalc(calc.value[0], builder),
@@ -1838,20 +1845,10 @@ function evaluateCalc(
       ];
       if (values.some((v) => v === undefined)) return undefined;
 
-      const hasPercent = values.some(
-        (v) => typeof v === "string" && v.endsWith("%"),
-      );
-      const hasNumber = values.some((v) => typeof v === "number");
-
-      // React Native cannot mix percentage and length
-      if (hasPercent && hasNumber) {
-        return undefined;
-      }
-
       if (values.every((v): v is number => typeof v === "number")) {
         return round(values.reduce((a, b) => a + b, 0));
       }
-      return [{}, "calc", values];
+      return [{}, "calc", [values[0], "+", values[1]]];
     }
     case "product": {
       const a = evaluateCalc(calc.value[0], builder);
@@ -1872,6 +1869,7 @@ function evaluateCalc(
           const values: StyleDescriptor[] = calc.value.value.map((c) =>
             evaluateCalc(c, builder),
           );
+          if (values.includes(undefined)) return undefined;
           if (values.every((v): v is number => typeof v === "number")) {
             return round(Math[fn](...values));
           }
@@ -1881,6 +1879,9 @@ function evaluateCalc(
           const min = evaluateCalc(calc.value.value[0], builder);
           const val = evaluateCalc(calc.value.value[1], builder);
           const max = evaluateCalc(calc.value.value[2], builder);
+          if (min === undefined || val === undefined || max === undefined) {
+            return undefined;
+          }
           if (
             typeof min === "number" &&
             typeof val === "number" &&
