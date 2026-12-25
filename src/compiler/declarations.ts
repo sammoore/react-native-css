@@ -1817,19 +1817,11 @@ export function parseLength(
   return;
 }
 
-type CalcNode =
-  | number
-  | CalcFor_Length
-  | CalcFor_DimensionPercentageFor_LengthValue;
-
+// lightningcss has already folded what it can, so what is left waits for a unit only the runtime knows, such as em or vw
 function evaluateCalc(
-  calc: CalcNode,
+  calc: CalcFor_Length | CalcFor_DimensionPercentageFor_LengthValue,
   builder: StylesheetBuilder,
 ): StyleDescriptor {
-  if (typeof calc === "number") {
-    return round(calc);
-  }
-
   switch (calc.type) {
     case "number":
       return round(calc.value);
@@ -1839,57 +1831,26 @@ function evaluateCalc(
       return typeof value === "string" ? undefined : value;
     }
     case "sum": {
-      const values: StyleDescriptor[] = [
-        evaluateCalc(calc.value[0], builder),
-        evaluateCalc(calc.value[1], builder),
-      ];
-      if (values.some((v) => v === undefined)) return undefined;
-
-      if (values.every((v): v is number => typeof v === "number")) {
-        return round(values.reduce((a, b) => a + b, 0));
-      }
-      return [{}, "calc", [values[0], "+", values[1]]];
-    }
-    case "product": {
       const a = evaluateCalc(calc.value[0], builder);
       const b = evaluateCalc(calc.value[1], builder);
       if (a === undefined || b === undefined) return undefined;
-      if (typeof a === "number" && typeof b === "number") {
-        return round(a * b);
-      }
-      return [{}, "calc", [a, "*", b]];
+      return [{}, "calc", [a, "+", b]];
+    }
+    case "product": {
+      const b = evaluateCalc(calc.value[1], builder);
+      if (b === undefined) return undefined;
+      return [{}, "calc", [round(calc.value[0]), "*", b]];
     }
     case "function": {
       switch (calc.value.type) {
         case "calc":
           return evaluateCalc(calc.value.value, builder);
         case "min":
-        case "max": {
-          const fn = calc.value.type;
-          const values: StyleDescriptor[] = calc.value.value.map((c) =>
-            evaluateCalc(c, builder),
-          );
-          if (values.includes(undefined)) return undefined;
-          if (values.every((v): v is number => typeof v === "number")) {
-            return round(Math[fn](...values));
-          }
-          return [{}, fn, values];
-        }
+        case "max":
         case "clamp": {
-          const min = evaluateCalc(calc.value.value[0], builder);
-          const val = evaluateCalc(calc.value.value[1], builder);
-          const max = evaluateCalc(calc.value.value[2], builder);
-          if (min === undefined || val === undefined || max === undefined) {
-            return undefined;
-          }
-          if (
-            typeof min === "number" &&
-            typeof val === "number" &&
-            typeof max === "number"
-          ) {
-            return round(Math.max(min, Math.min(val, max)));
-          }
-          return [{}, "clamp", [min, val, max]];
+          const values = calc.value.value.map((c) => evaluateCalc(c, builder));
+          if (values.includes(undefined)) return undefined;
+          return [{}, calc.value.type, values];
         }
         default:
           return undefined;
