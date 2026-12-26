@@ -443,10 +443,10 @@ test.each([
     "border-block-start: var(--seven) solid red; border-block-start-width: 2px; border-block-start-color: blue",
     { borderTopWidth: 2, borderBlockStartColor: "#00f" },
   ],
-  // The dashed style is still needed, so the whole border stays
+  // The dashed style is still needed, so the border stays, under the later width and color
   [
     "border: var(--seven) dashed red; border-width: 2px; border-color: blue",
-    { borderWidth: 7, borderStyle: "dashed", borderColor: "red" },
+    { borderWidth: 2, borderStyle: "dashed", borderColor: "#00f" },
   ],
 ])("after another property, `%s`", (declarations, expected) => {
   const css = `.a { color: green; ${declarations} } .b { --seven: 7px }`;
