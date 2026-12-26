@@ -353,10 +353,15 @@ export function resolveValue(
                   ? isTranslateComponent(resolved)
                     ? resolved
                     : null
-                  : typeof resolved === "string" &&
-                      !isTransformComponent(resolved)
-                    ? null
-                    : resolved;
+                  : name === "perspective"
+                    ? // A length, which is a number by now. React Native throws on 0, which CSS draws as 1px
+                      typeof resolved === "number"
+                      ? resolved || 1
+                      : null
+                    : typeof resolved === "string" &&
+                        !isTransformComponent(resolved)
+                      ? null
+                      : resolved;
 
         return component === undefined || component === null
           ? null

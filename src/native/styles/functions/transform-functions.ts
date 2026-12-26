@@ -6,7 +6,11 @@ import {
 
 import type { SimpleResolveValue, StyleFunctionResolver } from "../resolve";
 import { scaleFactor } from "../scale-factor";
-import { angleComponent, isTranslateComponent } from "../transform-component";
+import {
+  angleComponent,
+  isAnimatedValue,
+  isTranslateComponent,
+} from "../transform-component";
 
 // A component left without a valid value makes the declaration invalid at computed-value time (css-variables-1 §3.1), which null carries
 export const scale: StyleFunctionResolver = (resolveValue, descriptor) => {
@@ -21,6 +25,22 @@ export const rotate: StyleFunctionResolver = (resolveValue, descriptor) => {
 
   return angle === null ? null : { rotate: angle };
 };
+
+// `skew(x)` is `skew(x, 0)` (css-transforms-1 §9)
+export const skew: StyleFunctionResolver = (resolveValue, descriptor) => {
+  const operands = resolveOperands(resolveValue, descriptor[2]);
+  const x = skewComponent(operands[0]);
+  const y = operands.length > 1 ? skewComponent(operands[1]) : "0deg";
+
+  return operands.length > 2 || x === null || y === null
+    ? null
+    : [{ skewX: x }, { skewY: y }];
+};
+
+// Animated values pass through, as they do in skewX() and skewY()
+function skewComponent(value: unknown) {
+  return isAnimatedValue(value) ? value : angleComponent(value);
+}
 
 export const translate: StyleFunctionResolver = (resolveValue, descriptor) => {
   const operands = resolveOperands(resolveValue, descriptor[2]);

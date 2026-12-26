@@ -247,6 +247,9 @@ describe.each([
   "rotateY",
   "skewX",
   "skewY",
+  "rotateZ",
+  "skew",
+  "perspective",
 ])("%s() given an object", (name) => {
   // React Native throws on { rotateX: { translateX: 3 } }
   test.each(["translateX(3px)", "rotate(3deg)", "blur(3px)"])(
@@ -293,7 +296,7 @@ describe.each([
     const { transform } = StyleSheet.flatten<{
       transform?: Record<string, unknown>[];
     }>(screen.getByTestId(testID).props.style as object);
-    expect(transform?.[0]?.[name]).toBe(value);
+    expect(transform?.[0]?.[name === "skew" ? "skewX" : name]).toBe(value);
   });
 });
 
@@ -428,6 +431,16 @@ test.each(
       ["--t: 1px, 2px, 3px; ", "translate(var(--t))"],
       ["--s: 1, 2, 3; ", "scale(var(--s))"],
       ["--r: 10deg, 20deg; ", "rotate(var(--r))"],
+      ["", "rotateZ(var(--missing))"],
+      ["--x: 5px; ", "rotateZ(var(--x))"],
+      ["", "skew(var(--missing))"],
+      ["", "skew(5deg, var(--missing))"],
+      ["", "skew(var(--missing), 5deg)"],
+      ["--x: 5px; ", "skew(var(--x))"],
+      ["--r: 1deg, 2deg, 3deg; ", "skew(var(--r))"],
+      ["", "perspective(var(--missing))"],
+      ["--x: 50%; ", "perspective(var(--x))"],
+      ["--x: 5deg; ", "perspective(var(--x))"],
     ] as const
   ).flatMap(([customProperties, transform]) => [
     `${customProperties}transform: ${transform};`,
@@ -439,6 +452,47 @@ test.each(
       `${decoy} .earlier { transform: rotate(10deg); } .my-class { ${declarations} }`,
     ),
   ).toStrictEqual({ transform: [] });
+});
+
+describe.each([
+  ["inlined variables", undefined],
+  ["kept variables", false],
+] as const)("rotateZ(), skew() and perspective(), %s", (_, inlineVariables) => {
+  test.each([
+    [
+      "--a: 5deg; transform: translateX(5px) rotateZ(var(--a));",
+      [{ translateX: 5 }, { rotateZ: "5deg" }],
+    ],
+    [
+      "--a: 0.5turn; transform: rotateZ(calc(var(--a) * -1));",
+      [{ rotateZ: "-180deg" }],
+    ],
+    [
+      "--a: 5deg; transform: skew(var(--a));",
+      [{ skewX: "5deg" }, { skewY: "0deg" }],
+    ],
+    [
+      "--a: 5deg; transform: skew(var(--a), 100grad);",
+      [{ skewX: "5deg" }, { skewY: "90deg" }],
+    ],
+    [
+      "--a: 5deg, 3deg; transform: skew(var(--a));",
+      [{ skewX: "5deg" }, { skewY: "3deg" }],
+    ],
+    ["--p: 9px; transform: perspective(var(--p));", [{ perspective: 9 }]],
+    [
+      "--p: 9px; transform: perspective(calc(var(--p) * 2));",
+      [{ perspective: 18 }],
+    ],
+    // css-transforms-2: a depth under 1px is drawn as 1px, and React Native throws on 0
+    ["--p: 0px; transform: perspective(var(--p));", [{ perspective: 1 }]],
+    ["transform: perspective(0);", [{ perspective: 1 }]],
+  ])("%s", (declarations, transform) => {
+    registerCSS(`.my-class { ${declarations} }`, { inlineVariables });
+    render(<View testID={testID} className="my-class" />);
+
+    expect(screen.getByTestId(testID).props.style).toStrictEqual({ transform });
+  });
 });
 
 // Chromium 153, Firefox 155 and WebKit 26.6: a scale or translate longhand left without a value is none, and the transform property beside it stands
