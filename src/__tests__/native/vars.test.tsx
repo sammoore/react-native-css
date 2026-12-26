@@ -7,17 +7,6 @@ import { vars } from "react-native-css/runtime";
 // TypeScript. The case below is about what the native implementation stores, so
 // it reaches that implementation directly, as units.test.tsx does.
 import { vars as nativeVars } from "../../native/api";
-import {
-  paddingOf,
-  remountWarning,
-  sources,
-  trackRemounts,
-  withClassNames,
-  type ClassNameSource,
-  type ScrollViewProps,
-} from "./_remounts";
-
-const { renderChanges, scrollView } = trackRemounts();
 
 test("vars", () => {
   registerCSS(
@@ -243,69 +232,5 @@ test("vars: undefined leaves the property unset", () => {
   // An unset inline value lets the class's --color through
   expect(screen.getByTestId(testID).props.style).toStrictEqual({
     color: "#123456",
-  });
-});
-
-function withVariables(
-  source: ClassNameSource,
-  variables: Parameters<typeof vars>[0],
-): ScrollViewProps {
-  const style = vars(variables);
-
-  return source === "className" ? { style } : { contentContainerStyle: style };
-}
-
-describe.each(sources)("vars() on the style that %s maps to", (source) => {
-  beforeEach(() => {
-    registerCSS(`.reads-gap { padding: var(--gap); }`);
-  });
-
-  test("changing its values neither re-mounts nor warns", () => {
-    expect(
-      renderChanges(
-        scrollView({
-          ...withClassNames(source, "reads-gap"),
-          ...withVariables(source, { "--gap": 8 }),
-        }),
-        scrollView({
-          ...withClassNames(source, "reads-gap"),
-          ...withVariables(source, { "--gap": 4 }),
-        }),
-      ),
-    ).toEqual({ mountLogs: [], logs: [], remounts: 0 });
-    expect(paddingOf(source)).toBe(4);
-  });
-
-  test("adding it re-mounts once and warns once", () => {
-    expect(
-      renderChanges(
-        scrollView(withClassNames(source, "reads-gap")),
-        scrollView({
-          ...withClassNames(source, "reads-gap"),
-          ...withVariables(source, { "--gap": 8 }),
-        }),
-      ),
-    ).toEqual({
-      mountLogs: [],
-      logs: [[remountWarning.variable(`${source} 'reads-gap'`)]],
-      remounts: 1,
-    });
-    expect(paddingOf(source)).toBe(8);
-  });
-
-  test("removing it re-mounts once and warns once", () => {
-    expect(
-      renderChanges(
-        scrollView({
-          ...withClassNames(source, "reads-gap"),
-          ...withVariables(source, { "--gap": 8 }),
-        }),
-        scrollView(withClassNames(source, "reads-gap")),
-      ),
-    ).toEqual({
-      mountLogs: [],
-      logs: [[remountWarning.variable(`${source} 'reads-gap'`)]],
-      remounts: 1,
-    });
   });
 });

@@ -92,6 +92,8 @@ export type ComponentState = {
 
   animated?: boolean;
   pressable?: undefined | boolean;
+  /** The component before any swap or wrapper. Set only in development, for the remount warnings */
+  component?: ComponentType<any> | undefined;
   interactions?: number;
   /** True when this state was produced from a cached StaticClassPlan */
   isPlanState?: boolean | undefined;
@@ -381,7 +383,8 @@ export function useNativeCss(
         inheritedContainers,
         inheritedVariables,
         animated: false,
-        pressable: type === View ? false : undefined,
+        pressable: false,
+        component: process.env.NODE_ENV !== "production" ? type : undefined,
       },
       originalProps,
       inheritedVariables,
