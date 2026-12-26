@@ -7,6 +7,7 @@ import {
 import {
   FlatList as RNFlatList,
   ImageBackground as RNImageBackground,
+  KeyboardAvoidingView as RNKeyboardAvoidingView,
   ScrollView as RNScrollView,
   SectionList as RNSectionList,
   View as RNView,
@@ -15,12 +16,13 @@ import {
 import { render, screen } from "@testing-library/react-native";
 import { FlatList } from "react-native-css/components/FlatList";
 import { ImageBackground } from "react-native-css/components/ImageBackground";
+import { KeyboardAvoidingView } from "react-native-css/components/KeyboardAvoidingView";
 import { ScrollView } from "react-native-css/components/ScrollView";
 import { Text } from "react-native-css/components/Text";
 import { View } from "react-native-css/components/View";
 import { VirtualizedList } from "react-native-css/components/VirtualizedList";
 import { registerCSS } from "react-native-css/jest";
-import { useCssElement, vars } from "react-native-css/native";
+import { styled, useCssElement, vars } from "react-native-css/native";
 
 import { keepProvider } from "../../utilities/keep-provider";
 
@@ -431,4 +433,213 @@ test.each([
   expect(
     screen.UNSAFE_getByType(RNScrollView as ComponentType<object>).props,
   ).toHaveProperty("selectionColor", "#f00");
+});
+
+const registerSize = (css: string) => {
+  registerCSS(`
+    @property --size { syntax: "*"; inherits: false; }
+    @property --start { syntax: "*"; inherits: false; initial-value: 5px; }
+    ${css}
+  `);
+};
+
+const listProps = () =>
+  screen.UNSAFE_getByType(RNScrollView as ComponentType<object>).props as {
+    style?: object;
+    contentContainerStyle?: object;
+  };
+
+describe.each([
+  ["inlined", undefined],
+  ["kept", false],
+] as const)(
+  "a variable that doesn't inherit, %s",
+  (_, inlineVariables: false | undefined) => {
+    const register = (css: string) => {
+      registerCSS(
+        `
+          @property --size { syntax: "*"; inherits: false; }
+          @property --start { syntax: "*"; inherits: false; initial-value: 5px; }
+          ${css}
+        `,
+        { inlineVariables },
+      );
+    };
+
+    test.each([
+      ["has no value in it", "", { width: 9 }],
+      ["can be set by the content container", "two", { width: 2 }],
+    ])("%s", (_name, contentClassName, expected) => {
+      register(`
+        .one { --size: 1px }
+        .two { --size: 2px }
+        .read { width: var(--size, 9px) }
+      `);
+
+      render(
+        <ScrollView
+          className="one read"
+          contentContainerClassName={`read ${contentClassName}`}
+        />,
+      );
+
+      expect(listProps().style).toStrictEqual({ width: 1 });
+      expect(listProps().contentContainerStyle).toStrictEqual(expected);
+    });
+
+    test("takes its initial value in the content container", () => {
+      register(`
+        .one { --start: 1px }
+        .read { width: var(--start) }
+      `);
+
+      render(
+        <ScrollView className="one read" contentContainerClassName="read" />,
+      );
+
+      expect(listProps().style).toStrictEqual({ width: 1 });
+      expect(listProps().contentContainerStyle).toStrictEqual({ width: 5 });
+    });
+
+    test("is still the element's for an inheriting variable that reads it", () => {
+      register(`
+        .one { --size: 1px; --outer: var(--size) }
+        .two { --size: 2px; width: var(--outer) }
+      `);
+
+      render(<ScrollView className="one" contentContainerClassName="two" />);
+
+      expect(listProps().contentContainerStyle).toStrictEqual({ width: 1 });
+    });
+
+    test("follows the class names on a rerender", () => {
+      register(`
+        .one { --size: 1px }
+        .two { --size: 2px }
+        .read { width: var(--size, 9px) }
+      `);
+
+      const tree = (className: string, contentClassName: string) => (
+        <ScrollView
+          className={className}
+          contentContainerClassName={contentClassName}
+        />
+      );
+
+      render(tree("read", "read"));
+      expect(listProps().contentContainerStyle).toStrictEqual({ width: 9 });
+
+      screen.rerender(tree("one read", "read"));
+      expect(listProps().style).toStrictEqual({ width: 1 });
+      expect(listProps().contentContainerStyle).toStrictEqual({ width: 9 });
+
+      screen.rerender(tree("one read", "two read"));
+      expect(listProps().contentContainerStyle).toStrictEqual({ width: 2 });
+
+      screen.rerender(tree("one read", "read"));
+      expect(listProps().contentContainerStyle).toStrictEqual({ width: 9 });
+    });
+  },
+);
+
+test("vars() still reaches the content container with a variable that doesn't inherit", () => {
+  registerSize(`
+    .one { --size: 1px }
+    .read { width: var(--size, 9px) }
+  `);
+
+  render(
+    <ScrollView
+      className="one"
+      style={vars({ "--size": "3px" })}
+      contentContainerClassName="read"
+    />,
+  );
+
+  expect(listProps().contentContainerStyle).toStrictEqual({ width: 3 });
+});
+
+test("an ancestor's variable that doesn't inherit stays out of every target", () => {
+  registerSize(`
+    .one { --size: 1px }
+    .read { width: var(--size, 9px) }
+  `);
+
+  render(
+    <View className="one">
+      <ScrollView className="read" contentContainerClassName="read" />
+    </View>,
+  );
+
+  expect(listProps().style).toStrictEqual({ width: 9 });
+  expect(listProps().contentContainerStyle).toStrictEqual({ width: 9 });
+});
+
+test.each([
+  [
+    "KeyboardAvoidingView",
+    KeyboardAvoidingView,
+    RNKeyboardAvoidingView,
+    "contentContainer",
+  ],
+  ["FlatList", FlatList, RNFlatList, "columnWrapper"],
+  ["ImageBackground", ImageBackground, RNImageBackground, "image"],
+] as const)("%s keeps them on the element", (_name, styled_, host, target) => {
+  registerSize(`
+    .one { --size: 1px }
+    .read { width: var(--size, 9px) }
+  `);
+  const Component = styled_ as ComponentType<object>;
+
+  render(
+    <Component
+      {...{
+        data: [],
+        renderItem: null,
+        numColumns: 2,
+        behavior: "position",
+        source: {},
+        className: "one read",
+        [`${target}ClassName`]: "read",
+      }}
+    />,
+  );
+
+  expect(
+    screen.UNSAFE_getByType(host as ComponentType<object>).props,
+  ).toMatchObject({ [`${target}Style`]: { width: 9 } });
+});
+
+test("styled() leaves them out of a style prop, but not out of another prop", () => {
+  registerSize(`
+    .one { --size: 1px }
+    .read { width: var(--size, 9px) }
+  `);
+  const mapping = {
+    className: "style",
+    labelClassName: "labelStyle",
+    inputClassName: "inputProps.style",
+    hitClassName: "hitSlop",
+  } as const;
+  const Component = (_: Record<string, unknown>) => null;
+  const Styled = styled(
+    Component,
+    mapping as Record<string, string>,
+  ) as ComponentType<Record<string, string>>;
+
+  render(
+    <Styled
+      className="one read"
+      labelClassName="read"
+      inputClassName="read"
+      hitClassName="read"
+    />,
+  );
+
+  expect(screen.UNSAFE_getByType(Component).props).toMatchObject({
+    style: { width: 1 },
+    labelStyle: { width: 9 },
+    inputProps: { style: { width: 9 } },
+    hitSlop: { width: 1 },
+  });
 });
