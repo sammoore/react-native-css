@@ -1823,8 +1823,9 @@ function evaluateCalc(
   builder: StylesheetBuilder,
 ): StyleDescriptor {
   switch (calc.type) {
+    // A bare number is no length, so it only counts as the factor of a product
     case "number":
-      return round(calc.value);
+      return undefined;
     case "value": {
       const value = parseLength(calc.value, builder);
       // React Native cannot mix percentage and length

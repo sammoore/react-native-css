@@ -704,3 +704,20 @@ test.each([
   expect(compiled.stylesheet()).toStrictEqual({});
   expect(compiled.warnings().values?.width).toContain("calc()");
 });
+
+// A length and a bare number don't add up, so the value is invalid (css-values-4 §10.9)
+test.each([
+  "calc(1em + 5)",
+  "calc(5 - 1vw)",
+  "calc(var(--length) + 5)",
+  "calc((1em + 2) * 3)",
+  "min(1em, 5)",
+  "max(var(--length), 5)",
+  "clamp(1em, 5, 20px)",
+])("width: %s is ignored", (value) => {
+  registerCSS(`:root { --length: 10px; } .my-class { width: ${value}; }`);
+
+  render(<View testID={testID} className="my-class" />);
+
+  expect(screen.getByTestId(testID).props.style).toBeUndefined();
+});
