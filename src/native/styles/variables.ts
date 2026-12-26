@@ -46,7 +46,7 @@ export function varResolver(
   }
 
   let value: unknown;
-  if (!variableCycles.has(name)) {
+  if (!variableCycles.has(name) && !options.unsetVariables?.has(name)) {
     value = readVariable(
       name,
       resolve,
@@ -55,6 +55,10 @@ export function varResolver(
       variableHistory,
       variableCycles,
     );
+    // Without this, a chain of `--a: var(--b, var(--b))` doubles the work at each level
+    if (value === undefined) {
+      (options.unsetVariables ??= new Set()).add(name);
+    }
   }
 
   // A fallback is no part of the variable's value, so it can read the variable again. It is substituted only when needed
@@ -253,8 +257,9 @@ function substituteOwnValues(
   } finally {
     history.delete(name);
   }
-  // As in varResolver, the fallback can read the variable again
-  return own === undefined || cycles.has(name) ? substitute(fallback) : own;
+  // As in varResolver, the fallback can read the variable again, which finds no value without looking it up
+  if (own === undefined) cycles.add(name);
+  return cycles.has(name) ? substitute(fallback) : own;
 }
 
 // Returns whether a value the element publishes differs from the one it published last

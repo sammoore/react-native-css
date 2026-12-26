@@ -73,6 +73,7 @@ const resolveAnimation: StyleFunctionResolver = (
   const prevInline = options.inlineVariables;
   const animOptions: ResolveValueOptions = {
     ...options,
+    unsetVariables: undefined,
     inlineVariables: prevInline ? { ...prevInline } : undefined,
   };
   const resolveWithTime: SimpleResolveValue = (descriptor) => {
@@ -145,6 +146,7 @@ const resolveMath: StyleFunctionResolver = (resolve, func, get, options) => {
   const inlineVariables = options.inlineVariables;
   const typedOptions: ResolveValueOptions = {
     ...options,
+    unsetVariables: undefined,
     inlineVariables: inlineVariables ? { ...inlineVariables } : undefined,
   };
   const previousKeepLengths = keepLengths;
@@ -200,6 +202,8 @@ export type ResolveValueOptions = {
   renderGuards?: RenderGuard[];
   variableHistory?: Set<string>;
   variableCycles?: Set<string>;
+  /** The variables found to have no value. A copy that resolves times or lengths differently starts its own */
+  unsetVariables?: Set<string>;
   /** Pass down to perform recursive calculations and avoid circular dependencies */
   calculateProps?: typeof calculateProps;
 };
@@ -303,6 +307,7 @@ export function resolveValue(
           const prevInline = options.inlineVariables;
           const nestedOptions: ResolveValueOptions = {
             ...options,
+            unsetVariables: undefined,
             inlineVariables: prevInline ? { ...prevInline } : undefined,
           };
           const nestedResolve: SimpleResolveValue = (descriptor) => {

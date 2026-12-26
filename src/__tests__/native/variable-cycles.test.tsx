@@ -1,6 +1,10 @@
 import { render, screen } from "@testing-library/react-native";
+import type { StyleDescriptor } from "react-native-css/compiler";
 import { View } from "react-native-css/components/View";
 import { registerCSS } from "react-native-css/jest";
+import { VAR_SYMBOL, type Getter } from "react-native-css/native/reactivity";
+import { resolveValue } from "react-native-css/native/styles/resolve";
+import { substituteOwnReferences } from "react-native-css/native/styles/variables";
 
 // Current CSS substitution rules ignore unused fallback cycles.
 // https://github.com/w3c/csswg-drafts/issues/11500
@@ -63,6 +67,69 @@ test.each([
   expect(screen.getByTestId("sample").props.style).toStrictEqual({
     width: 1,
     height: 2,
+  });
+});
+
+// Each level reads the next one twice, and the last one is never set
+describe("a chain of fallbacks that read the same variable takes linear work", () => {
+  const chain = (prefix: string, depth: number) =>
+    Object.fromEntries(
+      Array.from({ length: depth }, (_, level): [string, StyleDescriptor] => {
+        const next = `${prefix}${level + 1}`;
+        return [`${prefix}${level}`, [{}, "var", [next, [{}, "var", [next]]]]];
+      }),
+    );
+
+  const countReads = (run: (get: Getter) => void) => {
+    let reads = 0;
+    run((observable) => {
+      reads++;
+      return observable.get();
+    });
+    return reads;
+  };
+
+  test("on the element", () => {
+    const reads = (depth: number) =>
+      countReads((get) => {
+        const inlineVariables = {
+          [VAR_SYMBOL]: "inline" as const,
+          ...chain("own", depth),
+        };
+        expect(
+          resolveValue([{}, "var", ["own0", 5]], get, { inlineVariables }),
+        ).toBe(5);
+      });
+
+    expect(reads(12)).toBeLessThanOrEqual(2 * reads(6));
+  });
+
+  test("in non-inheriting properties", () => {
+    registerCSS(
+      Array.from(
+        { length: 13 },
+        (_, level) =>
+          `@property --np${level} { syntax: "*"; inherits: false; }`,
+      ).join(""),
+    );
+    const reads = (depth: number) =>
+      countReads((get) => {
+        const variables = {
+          [VAR_SYMBOL]: true as const,
+          ...chain("np", depth),
+          result: [{}, "var", ["np0", 5]] as StyleDescriptor,
+        };
+        substituteOwnReferences(
+          variables,
+          new Map(Object.entries(variables)),
+          new Set(),
+          undefined,
+          get,
+        );
+        expect(variables.result).toBe(5);
+      });
+
+    expect(reads(12)).toBeLessThanOrEqual(2 * reads(6));
   });
 });
 
