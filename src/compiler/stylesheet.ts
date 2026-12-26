@@ -172,10 +172,6 @@ export class StylesheetBuilder {
     return rule;
   }
 
-  extendRule(rule: Partial<StyleRule>) {
-    return this.cloneRule({ ...this.rule, ...rule });
-  }
-
   getOptions(): CompilerOptions {
     return this.options;
   }
