@@ -22,6 +22,7 @@ import { scaleFactor } from "./scale-factor";
 import * as shorthands from "./shorthands";
 import {
   angleComponent,
+  isAnimatedValue,
   isTransformComponent,
   isTranslateComponent,
 } from "./transform-component";
@@ -339,19 +340,18 @@ export function resolveValue(
         const component =
           name === "scaleX" || name === "scaleY" || name === "scale"
             ? scaleFactor(resolved)
-            : // An Animated value is an object too, and has to stay
-              angleKeys.has(name) &&
-                (typeof resolved !== "object" || Array.isArray(resolved))
-              ? angleComponent(resolved)
-              : (name === "translateX" || name === "translateY") &&
-                  (typeof resolved !== "object" || Array.isArray(resolved))
-                ? isTranslateComponent(resolved)
-                  ? resolved
-                  : null
-                : typeof resolved === "string" &&
-                    !isTransformComponent(resolved)
-                  ? null
-                  : resolved;
+            : isAnimatedValue(resolved)
+              ? resolved
+              : angleKeys.has(name)
+                ? angleComponent(resolved)
+                : name === "translateX" || name === "translateY"
+                  ? isTranslateComponent(resolved)
+                    ? resolved
+                    : null
+                  : typeof resolved === "string" &&
+                      !isTransformComponent(resolved)
+                    ? null
+                    : resolved;
 
         return component === undefined || component === null
           ? null

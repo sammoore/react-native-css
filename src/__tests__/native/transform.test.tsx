@@ -1,6 +1,10 @@
+import { Animated, StyleSheet } from "react-native";
+
 import { render, screen } from "@testing-library/react-native";
 import { View } from "react-native-css/components/View";
 import { registerCSS, testID } from "react-native-css/jest";
+import { vars } from "react-native-css/native";
+import { makeMutable } from "react-native-reanimated";
 
 describe("translate", () => {
   test("parsed", () => {
@@ -233,6 +237,63 @@ test.each([
 
   expect(screen.getByTestId(testID).props.style).toStrictEqual({
     transform: [],
+  });
+});
+
+describe.each([
+  "translateX",
+  "translateY",
+  "rotateX",
+  "rotateY",
+  "skewX",
+  "skewY",
+])("%s() given an object", (name) => {
+  // React Native throws on { rotateX: { translateX: 3 } }
+  test.each(["translateX(3px)", "rotate(3deg)", "blur(3px)"])(
+    "drops a nested %s",
+    (nested) => {
+      registerCSS(
+        `.fallback { transform: ${name}(var(--none, ${nested})); }
+         .variable { --a: ${nested}; transform: ${name}(var(--a)); }
+         .both { --a: ${nested}; transform: ${name}(var(--none, var(--a))); }
+         .other { --a: 0; }`,
+      );
+      render(
+        <>
+          <View testID="fallback" className="fallback" />
+          <View testID="variable" className="variable" />
+          <View testID="both" className="both" />
+        </>,
+      );
+
+      for (const id of ["fallback", "variable", "both"]) {
+        expect(screen.getByTestId(id).props.style).toStrictEqual({
+          transform: [],
+        });
+      }
+    },
+  );
+
+  test.each([
+    ["an Animated.Value", () => new Animated.Value(1)],
+    ["a Reanimated shared value", () => makeMutable(1)],
+  ])("keeps %s", (_, create) => {
+    const value = create();
+    registerCSS(
+      `.my-class { transform: ${name}(var(--a)); } .other { --a: 0; }`,
+    );
+    render(
+      <View
+        testID={testID}
+        className="my-class"
+        style={vars({ "--a": value as never })}
+      />,
+    );
+
+    const { transform } = StyleSheet.flatten<{
+      transform?: Record<string, unknown>[];
+    }>(screen.getByTestId(testID).props.style as object);
+    expect(transform?.[0]?.[name]).toBe(value);
   });
 });
 
