@@ -1166,6 +1166,9 @@ export function parseUnparsedDeclaration(
           ", ",
         ],
       ]);
+    } else if (property === "aspect-ratio" && Array.isArray(value)) {
+      // A var() can hold what only the runtime sees, such as `auto`
+      builder.addDescriptor(property, [{}, "aspectRatio", value, 1]);
     } else {
       builder.addDescriptor(property, value);
     }

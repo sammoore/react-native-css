@@ -40,3 +40,14 @@ export const join: StyleFunctionResolver = (resolveValue, value) => {
 
   return array.join(separator);
 };
+
+// React Native and Reanimated take a number or a "w / h" string, and Reanimated throws on anything else
+export const aspectRatio: StyleFunctionResolver = (resolveValue, value) => {
+  const resolved = resolveValue(value[2]);
+  const list = Array.isArray(resolved) ? resolved.join(" ") : resolved;
+  if (typeof list !== "string") return list;
+  // As in parseAspectRatio, `auto` leaves the ratio beside it, and alone it removes an earlier one
+  const ratio = list.replace(/\bauto\b/gi, "").trim();
+  // A slash at either end had a var() without a value beside it
+  return ratio === "" || /^\/|\/$/.test(ratio) ? null : ratio;
+};
